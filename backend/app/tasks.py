@@ -1,0 +1,171 @@
+"""Background jobs, run by the RQ worker.
+
+Pipeline: extract text -> AI extraction -> validation -> cross-checks -> status.
+"""
+import time
+
+from redis import Redis
+from rq import Queue, Retry
+from sqlalchemy import select, text
+
+from .ai.extractor import PageText, extract_invoices
+from .ai.llm import LLMError
+from .ai.sheet_extractor import extract_from_table
+from .config import settings
+from .db import SessionLocal
+from .extraction import ExtractionError, extract
+from .models import (Document, DocumentPage, Invoice, LineItem, ProcessingEvent,
+                     ValidationIssue)
+from .validation import needs_review, validate_invoice
+from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm_number,
+                                    refresh_review_flags)
+
+PAGE_COMMIT_EVERY = 25
+CROSSCHECK_LOCK = 7_731_001  # pg advisory lock id: one worker cross-checks at a time
+
+
+def get_queue() -> Queue:
+    return Queue("documents", connection=Redis.from_url(settings.redis_url), default_timeout=3600)
+
+
+def enqueue_document(doc_id: str) -> None:
+    get_queue().enqueue(process_document, doc_id, retry=Retry(max=2, interval=[10, 60]))
+
+
+def _log(session, doc: Document, event: str, **detail) -> None:
+    session.add(ProcessingEvent(document_id=doc.id, event=event, detail=detail or None))
+
+
+def _set_status(session, doc: Document, status: str, **detail) -> None:
+    doc.status = status
+    _log(session, doc, "status_change", status=status, **detail)
+    session.commit()
+
+
+def _extract_pages(session, doc: Document) -> list[DocumentPage]:
+    session.query(DocumentPage).filter_by(document_id=doc.id).delete()  # idempotent on retry
+    pages, count = [], 0
+    for page in extract(doc.stored_path):
+        row = DocumentPage(document_id=doc.id, page_no=page.page_no, label=page.label,
+                           text=page.text, method=page.method,
+                           ocr_confidence=page.ocr_confidence, tables=page.tables)
+        session.add(row)
+        pages.append(row)
+        count += 1
+        if count % PAGE_COMMIT_EVERY == 0:
+            doc.page_count = count  # live progress for the UI
+            session.commit()
+    doc.page_count = count
+    failed = [p.page_no for p in pages if p.method == "error"]
+    if failed:
+        _log(session, doc, "page_errors", pages=failed[:100], count=len(failed))
+    session.commit()
+    return pages
+
+
+def _ai_extract(pages: list[DocumentPage]) -> list[dict]:
+    invoices = []
+    text_pages = [PageText(p.page_no, p.text, p.ocr_confidence)
+                  for p in pages if p.method in ("text", "ocr")]
+    if text_pages:
+        invoices += extract_invoices(text_pages)
+    for p in pages:
+        if p.method == "table" and p.tables:
+            t = p.tables[0]
+            invoices += extract_from_table(t["columns"], t["rows"], p.page_no)
+    return invoices
+
+
+def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice]:
+    """Replace this document's invoices, validate them and cross-check against all others."""
+    session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CROSSCHECK_LOCK})
+    old_ids = list(session.scalars(select(Invoice.id).where(Invoice.document_id == doc.id)))
+    touched = clear_cross_issues(session, old_ids)
+    for inv in session.scalars(select(Invoice).where(Invoice.document_id == doc.id)):
+        session.delete(inv)
+    session.flush()
+
+    saved = []
+    for data in extracted:
+        issues = validate_invoice(data)
+        inv = Invoice(
+            document_id=doc.id, page_start=data.get("page_start"), page_end=data.get("page_end"),
+            invoice_number=data.get("invoice_number"),
+            invoice_number_norm=norm_number(data.get("invoice_number")),
+            invoice_date=data.get("invoice_date"), supplier_name=data.get("supplier_name"),
+            customer_name=data.get("customer_name"), subtotal=data.get("subtotal"),
+            tax=data.get("tax"), total=data.get("total"), currency=data.get("currency"),
+            confidence=data.get("confidence"), source=data.get("source", "llm"),
+            raw_llm={k: v for k, v in data.items() if k != "line_items"},
+            needs_review=needs_review(issues))
+        inv.line_items = [LineItem(position=i, **it) for i, it in enumerate(data["line_items"], 1)]
+        inv.issues = [ValidationIssue(**i) for i in issues]
+        session.add(inv)
+        saved.append(inv)
+    session.flush()
+
+    for inv in saved:
+        touched |= crosscheck_invoice(session, inv)
+    refresh_review_flags(session, touched)
+    _resync_doc_status(session, touched - {i.id for i in saved})
+    return saved
+
+
+def _resync_doc_status(session, invoice_ids: set[str]) -> None:
+    """Other documents whose invoices gained/lost cross-check errors update their status."""
+    if not invoice_ids:
+        return
+    doc_ids = set(session.scalars(select(Invoice.document_id).where(Invoice.id.in_(invoice_ids))))
+    for d in session.scalars(select(Document).where(Document.id.in_(doc_ids))):
+        if d.status in ("completed", "needs_review"):
+            d.status = "needs_review" if any(i.needs_review for i in d.invoices) else "completed"
+
+
+def _safe_error(e: Exception, doc: Document) -> str:
+    """Never expose server paths or stored file names to API clients."""
+    msg = str(e).replace(doc.stored_path, doc.filename)
+    msg = msg.replace(settings.upload_dir.rstrip("/") + "/", "")
+    return msg[:2000]
+
+
+def process_document(doc_id: str) -> None:
+    session = SessionLocal()
+    try:
+        doc = session.get(Document, doc_id)
+        if doc is None:
+            return
+        doc.attempts += 1
+        doc.error = None
+        _set_status(session, doc, "processing", attempt=doc.attempts)
+        started = time.perf_counter()
+
+        pages = _extract_pages(session, doc)
+        _set_status(session, doc, "extracting_fields", pages=len(pages))
+
+        extracted = _ai_extract(pages)
+        invoices = save_invoices(session, doc, extracted)
+        doc.processing_ms = int((time.perf_counter() - started) * 1000)
+
+        if not invoices:
+            doc.error = "No invoice or receipt found in this document"
+            final = "needs_review"
+        else:
+            final = "needs_review" if any(i.needs_review for i in invoices) else "completed"
+        _set_status(session, doc, final, invoices=len(invoices), ms=doc.processing_ms)
+
+    except ExtractionError as e:
+        # bad file: retrying won't help, fail permanently
+        session.rollback()
+        doc = session.get(Document, doc_id)
+        doc.error = _safe_error(e, doc)
+        _set_status(session, doc, "failed", error=doc.error, retryable=False)
+    except Exception as e:
+        # LLM outage, DB error, OCR crash...: record it and let RQ retry
+        session.rollback()
+        doc = session.get(Document, doc_id)
+        doc.error = f"{type(e).__name__}: {_safe_error(e, doc)}"
+        _set_status(session, doc, "failed", error=doc.error,
+                    retryable=True, llm=isinstance(e, LLMError))
+        raise
+    finally:
+        session.close()

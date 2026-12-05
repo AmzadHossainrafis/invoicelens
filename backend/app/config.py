@@ -1,0 +1,18 @@
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    database_url: str = "postgresql+psycopg://invoicelens:invoicelens@localhost:5432/invoicelens"
+    redis_url: str = "redis://localhost:6379/0"
+    upload_dir: str = "/data/uploads"
+    max_upload_mb: int = 50
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_embed_model: str = "text-embedding-004"
+    api_key: str = "change-me"
+    llm_concurrency: int = 3
+    review_confidence_threshold: float = 0.7
+    amount_tolerance: float = 0.02
+
+
+settings = Settings()

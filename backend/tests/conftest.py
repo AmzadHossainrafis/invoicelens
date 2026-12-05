@@ -1,0 +1,36 @@
+"""Point the app at a separate test database before anything imports app.db."""
+import os
+
+import psycopg
+import pytest
+
+BASE = os.environ.get("DATABASE_URL", "postgresql+psycopg://invoicelens:invoicelens@db:5432/invoicelens")
+TEST_URL = BASE.rsplit("/", 1)[0] + "/invoicelens_test"
+os.environ["DATABASE_URL"] = TEST_URL
+
+
+def _db_available() -> bool:
+    try:
+        with psycopg.connect(BASE.replace("+psycopg", ""), autocommit=True, connect_timeout=2) as c:
+            if not c.execute("SELECT 1 FROM pg_database WHERE datname='invoicelens_test'").fetchone():
+                c.execute("CREATE DATABASE invoicelens_test")
+        return True
+    except Exception:
+        return False
+
+
+DB_AVAILABLE = _db_available()
+
+
+@pytest.fixture
+def db_session():
+    if not DB_AVAILABLE:
+        pytest.skip("Postgres not available")
+    from app.db import Base, SessionLocal, engine, init_db
+    init_db()
+    s = SessionLocal()
+    yield s
+    s.close()
+    with engine.begin() as conn:
+        for t in reversed(Base.metadata.sorted_tables):
+            conn.execute(t.delete())
