@@ -42,7 +42,7 @@ def test_pdf_vs_excel_mismatch_needs_review(db_session):
     s.refresh(a)
     (issue,) = a.issues
     assert issue.code == "CROSS_MISMATCH" and a.needs_review
-    assert "total 115.00 vs 125.00" in issue.message
+    assert "total 115.00 here, 125.00 there" in issue.message
 
 
 def test_same_invoice_in_two_pdfs_is_duplicate(db_session):

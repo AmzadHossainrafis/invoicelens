@@ -131,6 +131,22 @@ def test_download_original(client, tmp_path):
     assert client.get("/documents/nope/file", headers=KEY).status_code == 404
 
 
+def test_page_image_rendering(client, tmp_path):
+    from PIL import Image
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1"), invoice_text("A-2")))
+    r = client.get(f"/documents/{doc['id']}/pages/2/image", params={"width": 400}, headers=KEY)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content[:4] == b"\x89PNG"
+    assert client.get(f"/documents/{doc['id']}/pages/3/image", headers=KEY).status_code == 404
+
+    tiff = tmp_path / "scan.tiff"
+    frames = [Image.new("RGB", (800, 600), c) for c in ("white", "gray")]
+    frames[0].save(tiff, save_all=True, append_images=frames[1:])
+    (tdoc,) = upload(client, tiff)  # TIFF: browsers can't show it, so we render PNG
+    r = client.get(f"/documents/{tdoc['id']}/pages/2/image", params={"width": 400}, headers=KEY)
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+
+
 # ---------- listing & filters ----------
 
 def test_invoice_filters_and_sorting(client, tmp_path):

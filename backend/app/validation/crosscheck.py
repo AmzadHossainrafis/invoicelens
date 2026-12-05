@@ -47,13 +47,13 @@ def compare(a: Invoice, b: Invoice) -> list[str]:
     for f in COMPARE_AMOUNTS:
         va, vb = _f(getattr(a, f)), _f(getattr(b, f))
         if va is not None and vb is not None and not _close(va, vb):
-            diffs.append(f"{f} {_fmt(va)} vs {_fmt(vb)}")
+            diffs.append(f"{f} {_fmt(va)} here, {_fmt(vb)} there")
     for f in ("invoice_date", "currency"):
         va, vb = getattr(a, f), getattr(b, f)
         if va and vb and va != vb:
-            diffs.append(f"{f.replace('_', ' ')} {va} vs {vb}")
+            diffs.append(f"{f.replace('_', ' ')} {va} here, {vb} there")
     if same_party(a.customer_name, b.customer_name) is False:
-        diffs.append(f"customer '{a.customer_name}' vs '{b.customer_name}'")
+        diffs.append(f"customer '{a.customer_name}' here, '{b.customer_name}' there")
     return diffs
 
 
@@ -66,7 +66,7 @@ def _where(inv: Invoice) -> str:
 
 def _add(session, inv: Invoice, other: Invoice, code: str, severity: str, msg: str) -> None:
     session.add(ValidationIssue(invoice_id=inv.id, related_invoice_id=other.id, code=code,
-                                field="invoice_number", severity=severity, message=msg))
+                                field=None, severity=severity, message=msg))
 
 
 def _is_sheet(inv: Invoice) -> bool:
@@ -90,8 +90,8 @@ def crosscheck_invoice(session: Session, inv: Invoice) -> set[str]:
 
         if diffs:
             code, sev = "CROSS_MISMATCH", "error"
-            # "this value vs that value" from each invoice's own point of view
-            msg = lambda o: (f"{kind} mismatch with {_where(o)} (this vs that): "  # noqa: E731
+            # values are described from each invoice's own point of view ("here" vs "there")
+            msg = lambda o: (f"{kind} mismatch — differs from {_where(o)}: "  # noqa: E731
                              + "; ".join(compare(other if o is inv else inv, o)))
         elif sheet_pair:
             code, sev = "CROSS_VERIFIED", "info"

@@ -42,6 +42,16 @@ services:
     deploy:
       replicas: 2
 
+  web:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://api:8000
+      API_KEY: ${API_KEY:-change-me}
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   pgdata:
   uploads:
