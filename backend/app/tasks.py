@@ -4,8 +4,6 @@ Pipeline: extract text -> AI extraction -> validation -> cross-checks -> status.
 """
 import time
 
-from redis import Redis
-from rq import Queue, Retry
 from sqlalchemy import select
 
 from .ai.extractor import PageText, extract_invoices
@@ -21,17 +19,15 @@ from .ai.embeddings import embed_texts, invoice_summary
 from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm_number,
                                     refresh_review_flags)
 from .validation.service import lock, resync_doc_status
+from .jobs import DocumentLock, enqueue, new_job_id
 
 PAGE_COMMIT_EVERY = 25
 MIN_WORDS_TO_EMBED = 12
 
 
-def get_queue() -> Queue:
-    return Queue("documents", connection=Redis.from_url(settings.redis_url), default_timeout=3600)
-
-
-def enqueue_document(doc_id: str) -> None:
-    get_queue().enqueue(process_document, doc_id, retry=Retry(max=2, interval=[10, 60]))
+def enqueue_document(doc_id: str, job_id: str | None = None) -> None:
+    """Callers should store job_id on the document (and commit) first, so a lost job is detectable."""
+    enqueue(process_document, doc_id, job_id or new_job_id(doc_id))
 
 
 def _log(session, doc: Document, event: str, **detail) -> None:
@@ -146,7 +142,15 @@ def _safe_error(e: Exception, doc: Document) -> str:
 
 
 def process_document(doc_id: str) -> None:
+    doc_lock = DocumentLock(doc_id)
     session = SessionLocal()
+    if not doc_lock.acquire():
+        # another worker is already on this document (e.g. a recovered job raced a retry)
+        if session.get(Document, doc_id):
+            session.add(ProcessingEvent(document_id=doc_id, event="duplicate_run_skipped"))
+            session.commit()
+        session.close()
+        return
     try:
         doc = session.get(Document, doc_id)
         if doc is None:
@@ -187,4 +191,5 @@ def process_document(doc_id: str) -> None:
                     retryable=True, llm=isinstance(e, LLMError))
         raise
     finally:
+        doc_lock.release()
         session.close()

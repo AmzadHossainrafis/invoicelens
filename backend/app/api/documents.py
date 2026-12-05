@@ -11,6 +11,7 @@ from ..config import settings
 from ..db import get_session
 from ..extraction import ExtractionError, detect_type
 from ..models import Document, Invoice, ProcessingEvent, ValidationIssue
+from ..jobs import is_running, new_job_id
 from ..tasks import enqueue_document
 from .common import doc_summary, get_or_404, invoice_out, require_api_key
 
@@ -64,8 +65,9 @@ async def upload_documents(files: list[UploadFile], session: Session = Depends(g
         session.flush()
         session.add(ProcessingEvent(document_id=doc.id, event="uploaded",
                                     detail={"duplicate_of": dup} if dup else None))
+        doc.job_id = new_job_id(doc.id)
         session.commit()
-        enqueue_document(doc.id)
+        enqueue_document(doc.id, doc.job_id)
         results.append({**doc_summary(doc), "duplicate_file_of": dup})
     return {"documents": results}
 
@@ -163,12 +165,15 @@ def page_image(doc_id: str, page_no: int, width: int = Query(1100, ge=200, le=24
 @router.post("/documents/{doc_id}/reprocess", status_code=202, summary="Re-run a document")
 def reprocess(doc_id: str, session: Session = Depends(get_session)):
     doc = get_or_404(session, Document, doc_id, "Document")
-    if doc.status in BUSY:
+    if is_running(doc):
         raise HTTPException(409, "Document is already being processed")
+    stuck = doc.status in BUSY  # e.g. its worker crashed: allow a manual restart
     doc.status = "queued"
-    session.add(ProcessingEvent(document_id=doc.id, event="reprocess_requested"))
+    doc.job_id = new_job_id(doc.id)
+    session.add(ProcessingEvent(document_id=doc.id, event="reprocess_requested",
+                                detail={"was_stuck": True} if stuck else None))
     session.commit()
-    enqueue_document(doc.id)
+    enqueue_document(doc.id, doc.job_id)
     return doc_summary(doc)
 
 
@@ -177,10 +182,11 @@ def reprocess_failed(session: Session = Depends(get_session)):
     docs = session.scalars(select(Document).where(Document.status == "failed")).all()
     for d in docs:
         d.status = "queued"
+        d.job_id = new_job_id(d.id)
         session.add(ProcessingEvent(document_id=d.id, event="reprocess_requested", detail={"bulk": True}))
     session.commit()
     for d in docs:
-        enqueue_document(d.id)
+        enqueue_document(d.id, d.job_id)
     return {"requeued": [d.id for d in docs]}
 
 

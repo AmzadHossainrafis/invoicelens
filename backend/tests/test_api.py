@@ -72,7 +72,8 @@ def client(db_session, tmp_path, monkeypatch):
     monkeypatch.setattr(tasks, "embed_texts", fake_embed)
     monkeypatch.setattr(invoices_api, "embed_texts", fake_embed)
     monkeypatch.setattr(search_api, "embed_query", lambda q: fake_embed([q])[0])
-    monkeypatch.setattr(documents_api, "enqueue_document", tasks.process_document)  # run inline
+    monkeypatch.setattr(documents_api, "enqueue_document",
+                        lambda doc_id, job_id=None: tasks.process_document(doc_id))  # run inline
     with TestClient(app) as c:
         yield c
 
@@ -320,7 +321,7 @@ def test_llm_outage_marks_failed_and_reprocess_recovers(client, tmp_path, monkey
         raise extractor_llm_error("Gemini API error 503")
     from app.ai.llm import LLMError as extractor_llm_error
     monkeypatch.setattr(extractor, "generate_json", outage)
-    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id: None)  # queue only
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: None)  # queue only
     (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
     with pytest.raises(extractor_llm_error):
         tasks.process_document(doc["id"])  # RQ would retry this
@@ -335,7 +336,27 @@ def test_llm_outage_marks_failed_and_reprocess_recovers(client, tmp_path, monkey
     assert d["status"] == "completed" and d["attempts"] == 2 and len(d["invoices"]) == 1
 
 
-def test_reprocess_busy_document_conflicts(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id: None)
+def test_reprocess_running_document_conflicts(client, tmp_path, monkeypatch):
+    from app.jobs import DocumentLock
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: None)
     (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
-    assert client.post(f"/documents/{doc['id']}/reprocess", headers=KEY).status_code == 409
+    held = DocumentLock(doc["id"])
+    assert held.acquire()  # a worker is processing it
+    try:
+        assert client.post(f"/documents/{doc['id']}/reprocess", headers=KEY).status_code == 409
+    finally:
+        held.release()
+
+
+def test_reprocess_stuck_document_is_allowed(client, tmp_path, monkeypatch):
+    """Status says 'processing' but no worker holds it (the worker crashed)."""
+    from app.db import SessionLocal
+    from app.models import Document
+    calls = []
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: calls.append(job_id))
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    with SessionLocal() as s:
+        s.get(Document, doc["id"]).status = "processing"
+        s.commit()
+    r = client.post(f"/documents/{doc['id']}/reprocess", headers=KEY)
+    assert r.status_code == 202 and len(calls) == 2 and calls[0] != calls[1]

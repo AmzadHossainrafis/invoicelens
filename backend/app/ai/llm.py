@@ -1,11 +1,13 @@
 """Gemini client: structured JSON output, temperature 0, retry on rate limits."""
 import json
+import logging
 import random
 import time
 
 from ..config import settings
 
 _client = None
+log = logging.getLogger("invoicelens.llm")
 
 
 def client():
@@ -38,7 +40,9 @@ def generate_json(prompt: str, schema: dict, max_retries: int = 5) -> dict:
         except errors.APIError as e:
             code = getattr(e, "code", None)
             if code in (429, 500, 503) and attempt < max_retries - 1:
-                time.sleep(min(60, 2 ** attempt * 4) + random.random())  # backoff + jitter
+                wait = min(60, 2 ** attempt * 4) + random.random()  # backoff + jitter
+                log.warning("Gemini %s (attempt %d/%d), retrying in %.0fs", code, attempt + 1, max_retries, wait)
+                time.sleep(wait)
                 continue
             raise LLMError(f"Gemini API error {code}: {e}") from e
         except json.JSONDecodeError as e:

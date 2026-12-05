@@ -39,8 +39,20 @@ services:
       redis: { condition: service_started }
     volumes:
       - uploads:/data/uploads
+    restart: unless-stopped
     deploy:
       replicas: 2
+
+  maintenance:
+    build: ./backend
+    command: ["python", "-m", "app.maintenance"]
+    env_file: .env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    volumes:
+      - uploads:/data/uploads
+    restart: unless-stopped
 
   web:
     build: ./frontend
