@@ -1,0 +1,325 @@
+"""API tests: the whole pipeline runs synchronously with Gemini replaced by deterministic fakes."""
+import hashlib
+import math
+import re
+
+import fitz
+import pytest
+from fastapi.testclient import TestClient
+
+from app import tasks
+from app.ai import extractor
+from app.api import documents as documents_api
+from app.api import invoices as invoices_api
+from app.api import search as search_api
+from app.config import settings
+from app.main import app
+
+KEY = {"X-API-Key": settings.api_key}
+
+
+# ---------- fakes ----------
+
+def fake_generate_json(prompt, schema, **_):
+    """Reads our simple test invoices with regexes, like a (perfect) LLM would."""
+    invoices = []
+    for page_no, body in re.findall(r"=== PAGE (\d+) ===\n(.*?)(?=\n\n=== PAGE|\Z)", prompt, re.S):
+        m = lambda p: (re.search(p, body) or [None, None])[1]  # noqa: E731
+        num = m(r"INVOICE #(\S+)")
+        if not num:
+            continue
+        amt = lambda p: float(m(p).replace(",", "")) if m(p) else None  # noqa: E731
+        invoices.append({
+            "page_start": int(page_no), "page_end": int(page_no), "invoice_number": num,
+            "invoice_date": m(r"Date: (\S+)"), "supplier_name": body.splitlines()[0].strip(),
+            "customer_name": m(r"Bill To: (.+)"), "subtotal": amt(r"Subtotal ([\d,.]+)"),
+            "tax": amt(r"Tax ([\d,.]+)"), "total": amt(r"Total USD ([\d,.]+)"), "currency": "USD",
+            "line_items": [{"description": d, "quantity": float(q), "unit_price": float(p), "amount": float(a)}
+                           for d, q, p, a in re.findall(r"Item (.+?) (\d+) x ([\d.]+) = ([\d.]+)", body)],
+            "confidence": {f: 0.95 for f in extractor.FIELDS}})
+    return {"invoices": invoices}
+
+
+def fake_embed(texts, task="RETRIEVAL_DOCUMENT"):
+    """Bag-of-words hashing: texts sharing words are 'similar'."""
+    out = []
+    for t in texts:
+        v = [0.0] * 768
+        for w in re.findall(r"[a-z]{3,}", t.lower()):
+            v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 768] += 1
+        n = math.sqrt(sum(x * x for x in v)) or 1
+        out.append([x / n for x in v])
+    return out
+
+
+def invoice_text(num, supplier="ACME LTD", total=110.0, item="Steel bolts", date="2024-03-15"):
+    return (f"{supplier}\nINVOICE #{num}\nDate: {date}\nBill To: Globex Corp\n"
+            f"Item {item} 2 x 50.00 = 100.00\nSubtotal 100.00\nTax 10.00\nTotal USD {total:,.2f}")
+
+
+def make_pdf(path, *pages):
+    doc = fitz.open()
+    for text in pages:
+        doc.new_page().insert_text((50, 60), text, fontsize=10)
+    doc.save(path)
+    return path
+
+
+@pytest.fixture
+def client(db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(extractor, "generate_json", fake_generate_json)
+    monkeypatch.setattr(tasks, "embed_texts", fake_embed)
+    monkeypatch.setattr(invoices_api, "embed_texts", fake_embed)
+    monkeypatch.setattr(search_api, "embed_query", lambda q: fake_embed([q])[0])
+    monkeypatch.setattr(documents_api, "enqueue_document", tasks.process_document)  # run inline
+    with TestClient(app) as c:
+        yield c
+
+
+def upload(client, *paths):
+    files = [("files", (p.name, p.read_bytes())) for p in paths]
+    r = client.post("/documents", files=files, headers=KEY)
+    assert r.status_code == 202, r.text
+    return r.json()["documents"]
+
+
+def first_invoice(client, doc_id):
+    return client.get(f"/documents/{doc_id}", headers=KEY).json()["invoices"][0]
+
+
+# ---------- auth & input ----------
+
+@pytest.mark.parametrize("method,path", [
+    ("get", "/documents"), ("get", "/documents/x"), ("post", "/documents/x/reprocess"),
+    ("get", "/invoices"), ("get", "/invoices/x"), ("patch", "/invoices/x"),
+    ("get", "/search?q=a"), ("get", "/stats"), ("get", "/documents/x/file")])
+def test_every_endpoint_requires_api_key(client, method, path):
+    assert getattr(client, method)(path).status_code == 401
+    assert getattr(client, method)(path, headers={"X-API-Key": "wrong"}).status_code == 401
+
+
+def test_health_is_public(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_upload_mixed_batch(client, tmp_path):
+    good = make_pdf(tmp_path / "a.pdf", invoice_text("A-1"))
+    (tmp_path / "x.exe").write_bytes(b"MZ")
+    (tmp_path / "fake.pdf").write_bytes(b"hello")
+    docs = upload(client, good, tmp_path / "x.exe", tmp_path / "fake.pdf")
+    assert docs[0]["status"] == "queued" and "id" in docs[0]
+    assert "error" in docs[1] and "error" in docs[2]
+    d = client.get(f"/documents/{docs[0]['id']}", headers=KEY).json()
+    assert d["status"] == "completed"
+    assert d["invoices"][0]["invoice_number"] == "A-1"
+    assert [e["event"] for e in d["events"]][:2] == ["uploaded", "status_change"]
+
+
+def test_upload_size_limit(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "max_upload_mb", 0)
+    r = client.post("/documents", files=[("files", ("a.pdf", b"%PDF-1.4 data"))], headers=KEY)
+    assert r.status_code == 413
+
+
+def test_download_original(client, tmp_path):
+    p = make_pdf(tmp_path / "a.pdf", invoice_text("A-1"))
+    (doc,) = upload(client, p)
+    r = client.get(f"/documents/{doc['id']}/file", headers=KEY)
+    assert r.status_code == 200 and r.content == p.read_bytes()
+    assert r.headers["content-type"] == "application/pdf"
+    assert client.get("/documents/nope/file", headers=KEY).status_code == 404
+
+
+# ---------- listing & filters ----------
+
+def test_invoice_filters_and_sorting(client, tmp_path):
+    upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1"),
+                            invoice_text("A-2", supplier="BETA TRADING", total=999.0)))
+    get = lambda **p: client.get("/invoices", params=p, headers=KEY).json()  # noqa: E731
+    assert get()["total"] == 2
+    assert [i["invoice_number"] for i in get(needs_review=True)["invoices"]] == ["A-2"]
+    assert [i["invoice_number"] for i in get(q="beta")["invoices"]] == ["A-2"]
+    assert [i["invoice_number"] for i in get(issue_code="TOTAL_MISMATCH")["invoices"]] == ["A-2"]
+    assert [i["invoice_number"] for i in get(max_total=500)["invoices"]] == ["A-1"]
+    assert [i["invoice_number"] for i in get(sort="-total")["invoices"]] == ["A-2", "A-1"]
+    assert get(date_from="2024-03-16")["total"] == 0
+    assert get(q="100%")["total"] == 0  # wildcards are escaped
+    assert client.get("/invoices", params={"sort": "evil"}, headers=KEY).status_code == 422
+
+
+def test_document_list_and_stats(client, tmp_path):
+    upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    docs = client.get("/documents", params={"status": "completed"}, headers=KEY).json()
+    assert docs["total"] == 1 and docs["documents"][0]["invoice_count"] == 1
+    s = client.get("/stats", headers=KEY).json()
+    assert s["documents"] == 1 and s["invoices"] == 1 and s["invoices_needing_review"] == 0
+
+
+# ---------- manual corrections ----------
+
+def test_correction_fixes_issue_and_records_history(client, tmp_path):
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1", total=999.0)))
+    inv = first_invoice(client, doc["id"])
+    assert inv["needs_review"] and "TOTAL_MISMATCH" in {i["code"] for i in inv["issues"]}
+
+    r = client.patch(f"/invoices/{inv['id']}", json={"total": 110.0, "note": "typo on scan"}, headers=KEY)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["changes"] == {"total": [999.0, 110.0]}
+    assert not out["needs_review"] and out["corrected"] and out["issues"] == []
+    assert out["confidence"]["total"] == 1.0
+
+    detail = client.get(f"/invoices/{inv['id']}", headers=KEY).json()
+    assert detail["history"][0]["detail"]["changes"]["total"] == [999.0, 110.0]
+    assert client.get(f"/documents/{doc['id']}", headers=KEY).json()["status"] == "completed"
+
+
+def test_correction_can_introduce_issue(client, tmp_path):
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    inv = first_invoice(client, doc["id"])
+    out = client.patch(f"/invoices/{inv['id']}", json={"supplier_name": None}, headers=KEY).json()
+    assert out["needs_review"] and "MISSING_FIELD" in {i["code"] for i in out["issues"]}
+
+
+def test_correct_line_items(client, tmp_path):
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    inv = first_invoice(client, doc["id"])
+    out = client.patch(f"/invoices/{inv['id']}", headers=KEY, json={"line_items": [
+        {"description": "Bolts", "quantity": 1, "unit_price": 60, "amount": 60},
+        {"description": "Nuts", "quantity": 1, "unit_price": 40, "amount": 40}]}).json()
+    assert len(out["line_items"]) == 2 and not out["needs_review"]
+
+
+@pytest.mark.parametrize("body", [{"invoice_date": "15/03/2024"}, {"currency": "dollars"},
+                                  {"total": "abc"}, {"hacker_field": 1}])
+def test_invalid_corrections_rejected(client, tmp_path, body):
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    inv = first_invoice(client, doc["id"])
+    assert client.patch(f"/invoices/{inv['id']}", json=body, headers=KEY).status_code == 422
+
+
+def test_approve_and_unapprove(client, tmp_path):
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1", total=999.0)))
+    inv = first_invoice(client, doc["id"])
+    out = client.patch(f"/invoices/{inv['id']}", json={"approved": True}, headers=KEY).json()
+    assert out["approved"] and not out["needs_review"] and out["issues"]  # issues stay visible
+    assert client.get(f"/documents/{doc['id']}", headers=KEY).json()["status"] == "completed"
+    out = client.patch(f"/invoices/{inv['id']}", json={"approved": False}, headers=KEY).json()
+    assert out["needs_review"]
+
+
+def test_approving_a_duplicate_sticks(client, tmp_path):
+    upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    (d2,) = upload(client, make_pdf(tmp_path / "b.pdf", invoice_text("A-1") + "\n(copy)"))
+    inv = first_invoice(client, d2["id"])
+    assert "DUPLICATE_INVOICE" in {i["code"] for i in inv["issues"]}
+    out = client.patch(f"/invoices/{inv['id']}", json={"approved": True}, headers=KEY).json()
+    assert out["approved"] and not out["needs_review"]
+
+
+def test_correction_resolves_cross_mismatch_on_other_document(client, tmp_path):
+    (d1,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    csv = tmp_path / "ledger.csv"
+    csv.write_text("Invoice No,Supplier,Customer,Date,Subtotal,Tax,Total,Currency\n"
+                   "A-1,ACME LTD,Globex Corp,2024-03-15,100,10,120,USD\n")
+    (d2,) = upload(client, csv)
+    pdf_inv = first_invoice(client, d1["id"])
+    assert "CROSS_MISMATCH" in {i["code"] for i in pdf_inv["issues"]}
+
+    ledger_inv = first_invoice(client, d2["id"])  # ledger had the typo: 120 instead of 110
+    client.patch(f"/invoices/{ledger_inv['id']}", json={"total": 110.0, "subtotal": 100.0}, headers=KEY)
+    pdf_inv = first_invoice(client, d1["id"])
+    assert {i["code"] for i in pdf_inv["issues"]} == {"CROSS_VERIFIED"} and not pdf_inv["needs_review"]
+    assert client.get(f"/documents/{d1['id']}", headers=KEY).json()["status"] == "completed"
+
+
+def test_unknown_invoice_404(client):
+    assert client.patch("/invoices/nope", json={"total": 1}, headers=KEY).status_code == 404
+
+
+# ---------- search ----------
+
+@pytest.fixture
+def indexed(client, tmp_path):
+    upload(client, make_pdf(tmp_path / "hardware.pdf", invoice_text("H-1", item="Steel bolts")),
+           make_pdf(tmp_path / "office.pdf", invoice_text("O-1", supplier="PAPER WORLD", item="Printer paper")))
+    return client
+
+
+def test_keyword_search_finds_pages_and_invoices(indexed):
+    r = indexed.get("/search", params={"q": "printer", "mode": "keyword"}, headers=KEY).json()
+    assert {h["filename"] for h in r["results"]} == {"office.pdf"}
+    assert {h["type"] for h in r["results"]} == {"invoice", "page"}
+    page = next(h for h in r["results"] if h["type"] == "page")
+    assert "«" in page["snippet"]  # highlighted match
+
+
+def test_semantic_search_ranks_relevant_first(indexed):
+    r = indexed.get("/search", params={"q": "steel bolts supplier", "mode": "semantic"}, headers=KEY).json()
+    assert r["results"][0]["filename"] == "hardware.pdf"
+    assert r["results"][0]["score"] > r["results"][-1]["score"]
+
+
+def test_hybrid_search(indexed):
+    r = indexed.get("/search", params={"q": "paper"}, headers=KEY).json()
+    assert r["mode"] == "hybrid" and r["results"][0]["filename"] == "office.pdf"
+
+
+def test_one_big_document_cannot_flood_results(client, tmp_path):
+    pages = [invoice_text(f"B-{i}", item="Copper wire") for i in range(15)]
+    upload(client, make_pdf(tmp_path / "big.pdf", *pages),
+           make_pdf(tmp_path / "small.pdf", invoice_text("S-1", item="Copper pipe")))
+    for mode in ("keyword", "semantic"):
+        r = client.get("/search", params={"q": "copper", "mode": mode, "limit": 50}, headers=KEY).json()
+        page_hits = [h for h in r["results"] if h["type"] == "page"]
+        assert sorted(h["filename"] for h in page_hits) == ["big.pdf", "small.pdf"], mode
+        big = next(h for h in page_hits if h["filename"] == "big.pdf")
+        assert big["other_matching_pages"] == 14
+
+
+def test_semantic_failure_falls_back(indexed, monkeypatch):
+    def boom(q):
+        raise RuntimeError("quota")
+    monkeypatch.setattr(search_api, "embed_query", boom)
+    r = indexed.get("/search", params={"q": "paper"}, headers=KEY).json()
+    assert r["warning"] and r["results"]
+    assert indexed.get("/search", params={"q": "paper", "mode": "semantic"}, headers=KEY).status_code == 503
+
+
+# ---------- failures & reprocessing ----------
+
+def test_embedding_failure_does_not_fail_document(client, tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("embedding quota exceeded")
+    monkeypatch.setattr(tasks, "embed_texts", boom)
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["status"] == "completed"
+    assert "embedding_failed" in [e["event"] for e in d["events"]]
+
+
+def test_llm_outage_marks_failed_and_reprocess_recovers(client, tmp_path, monkeypatch):
+    def outage(*a, **k):
+        raise extractor_llm_error("Gemini API error 503")
+    from app.ai.llm import LLMError as extractor_llm_error
+    monkeypatch.setattr(extractor, "generate_json", outage)
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id: None)  # queue only
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    with pytest.raises(extractor_llm_error):
+        tasks.process_document(doc["id"])  # RQ would retry this
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["status"] == "failed" and "503" in d["error"]
+
+    monkeypatch.setattr(extractor, "generate_json", fake_generate_json)  # Gemini is back
+    r = client.post("/documents/reprocess-failed", headers=KEY)
+    assert r.json()["requeued"] == [doc["id"]]
+    tasks.process_document(doc["id"])
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["status"] == "completed" and d["attempts"] == 2 and len(d["invoices"]) == 1
+
+
+def test_reprocess_busy_document_conflicts(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id: None)
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    assert client.post(f"/documents/{doc['id']}/reprocess", headers=KEY).status_code == 409

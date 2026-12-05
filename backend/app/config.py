@@ -8,11 +8,12 @@ class Settings(BaseSettings):
     max_upload_mb: int = 50
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
-    gemini_embed_model: str = "text-embedding-004"
+    gemini_embed_model: str = "gemini-embedding-001"
     api_key: str = "change-me"
     llm_concurrency: int = 3
     review_confidence_threshold: float = 0.7
     amount_tolerance: float = 0.02
+    cors_origins: str = "http://localhost:3000"
 
 
 settings = Settings()

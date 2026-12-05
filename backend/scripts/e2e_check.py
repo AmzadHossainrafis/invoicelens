@@ -176,6 +176,39 @@ def main():
     check("60-page PDF: every invoice spans 2 pages (chunk merge works)",
           all(i["page_end"] - i["page_start"] == 1 for i in b["invoices"]))
 
+    # ---------- Day 3: search ----------
+    def search(q, mode):
+        return c.get(f"{API}/search", params={"q": q, "mode": mode, "limit": 5}, headers=KEY).json()
+
+    r = search("BX-7781", "keyword")
+    check("Keyword search by invoice number", r["results"] and r["results"][0]["invoice"]["invoice_number"] == "BX-7781"
+          if r["results"] and r["results"][0]["type"] == "invoice" else False)
+    r = search("welding", "keyword")
+    check("Keyword full-text search in page text", any(h["filename"] == "acme_invoices.pdf" for h in r["results"]),
+          r["results"][0]["snippet"][:60] if r["results"] else "no hits")
+    for q, expect in [("fasteners and hardware", "Acme Supplies Ltd"), ("stationery and office supplies", "Bengal Paper Mills")]:
+        r = search(q, "semantic")
+        top = next((h for h in r["results"] if h["type"] == "invoice"), None)
+        got = top and top["invoice"]["supplier_name"]
+        check(f"Semantic search '{q}' (words not in document)", got and got.lower() == expect.lower(),
+              f"top={got} score={top and top['score']}")
+    r = search("paper", "hybrid")
+    check("Hybrid search", r["results"] and r["warning"] is None, f"{len(r['results'])} results")
+
+    # ---------- Day 3: corrections ----------
+    s = inv("bengal_scan.jpg", "BX-7781")
+    r = c.patch(f"{API}/invoices/{s['id']}", json={"total": 1452.0, "note": "verified with supplier"}, headers=KEY).json()
+    codes_after = {x["code"] for x in r["issues"]}
+    check("Correction clears TOTAL_MISMATCH and CROSS_MISMATCH", not {"TOTAL_MISMATCH", "CROSS_MISMATCH"} & codes_after,
+          f"issues now: {sorted(codes_after)}")
+    ledger_bx = next(i for i in c.get(f"{API}/documents/{led['id']}", headers=KEY).json()["invoices"]
+                     if i["invoice_number"] == "BX-7781")
+    check("Correction re-verifies the ledger row too", {x["code"] for x in ledger_bx["issues"]} == {"CROSS_VERIFIED"})
+    h = c.get(f"{API}/invoices/{s['id']}", headers=KEY).json()["history"]
+    check("Correction recorded in history", h and h[0]["detail"]["changes"]["total"] == [1500.0, 1452.0])
+    st = c.get(f"{API}/stats", headers=KEY).json()
+    check("Stats endpoint", st["documents"] >= 8, f"{st['invoices']} invoices, {st['invoices_needing_review']} need review")
+
     # ---------- summary ----------
     ok = sum(1 for _, p, _ in results if p)
     print(f"\n{ok}/{len(results)} checks passed · wall time {wall:.1f}s")

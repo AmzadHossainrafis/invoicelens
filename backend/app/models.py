@@ -62,6 +62,8 @@ class DocumentPage(Base):
     method: Mapped[str] = mapped_column(String(16))  # text / ocr / table
     ocr_confidence: Mapped[float | None] = mapped_column(Float)
     tables: Mapped[list | None] = mapped_column(JSON)  # spreadsheet rows
+    embedding = mapped_column(Vector(EMBED_DIM), nullable=True)
+    # + tsv (generated tsvector column for full-text search), created in db.init_db
 
     document: Mapped[Document] = relationship(back_populates="pages")
 
@@ -87,6 +89,7 @@ class Invoice(Base):
     raw_llm: Mapped[dict | None] = mapped_column(JSON)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     corrected: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)  # reviewer signed off
     embedding = mapped_column(Vector(EMBED_DIM), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

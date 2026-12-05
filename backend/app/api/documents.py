@@ -1,0 +1,154 @@
+import hashlib
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..db import get_session
+from ..extraction import ExtractionError, detect_type
+from ..models import Document, Invoice, ProcessingEvent, ValidationIssue
+from ..tasks import enqueue_document
+from .common import doc_summary, get_or_404, invoice_out, require_api_key
+
+router = APIRouter(dependencies=[Depends(require_api_key)], tags=["documents"])
+
+ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".xlsx", ".xls", ".csv"}
+MEDIA = {"pdf": "application/pdf", "csv": "text/csv", "xls": "application/vnd.ms-excel",
+         "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+MAX_FILES_PER_REQUEST = 100
+CHUNK = 1024 * 1024
+BUSY = {"queued", "processing", "extracting_fields"}
+
+
+async def _save_upload(f: UploadFile) -> tuple[Path, int, str]:
+    """Stream to disk under a random name; enforce size limit; hash for duplicate detection."""
+    dest = Path(settings.upload_dir) / f"{uuid.uuid4()}{Path(f.filename or '').suffix.lower()}"
+    limit = settings.max_upload_mb * CHUNK
+    size, h = 0, hashlib.sha256()
+    with open(dest, "wb") as out:
+        while chunk := await f.read(CHUNK):
+            size += len(chunk)
+            if size > limit:
+                out.close()
+                dest.unlink(missing_ok=True)
+                raise HTTPException(413, f"{f.filename}: larger than {settings.max_upload_mb} MB")
+            h.update(chunk)
+            out.write(chunk)
+    return dest, size, h.hexdigest()
+
+
+@router.post("/documents", status_code=202, summary="Upload one or more documents")
+async def upload_documents(files: list[UploadFile], session: Session = Depends(get_session)):
+    if len(files) > MAX_FILES_PER_REQUEST:
+        raise HTTPException(413, f"At most {MAX_FILES_PER_REQUEST} files per request")
+    results = []
+    for f in files:
+        name = Path(f.filename or "upload").name[:255]
+        if Path(name).suffix.lower() not in ALLOWED_EXT:
+            results.append({"filename": name, "error": "Unsupported file extension"})
+            continue
+        dest, size, sha = await _save_upload(f)
+        try:
+            kind = detect_type(dest)
+        except ExtractionError as e:
+            dest.unlink(missing_ok=True)
+            results.append({"filename": name, "error": str(e).replace(dest.name, name)})
+            continue
+        dup = session.scalar(select(Document.id).where(Document.sha256 == sha).limit(1))
+        doc = Document(filename=name, stored_path=str(dest), file_type=kind, size_bytes=size, sha256=sha)
+        session.add(doc)
+        session.flush()
+        session.add(ProcessingEvent(document_id=doc.id, event="uploaded",
+                                    detail={"duplicate_of": dup} if dup else None))
+        session.commit()
+        enqueue_document(doc.id)
+        results.append({**doc_summary(doc), "duplicate_file_of": dup})
+    return {"documents": results}
+
+
+@router.get("/documents", summary="List documents with filters")
+def list_documents(status: str | None = None, file_type: str | None = None,
+                   q: str | None = Query(None, description="filename contains"),
+                   limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                   session: Session = Depends(get_session)):
+    query = select(Document)
+    if status:
+        query = query.where(Document.status == status)
+    if file_type:
+        query = query.where(Document.file_type == file_type)
+    if q:
+        query = query.where(Document.filename.ilike(f"%{q}%"))
+    total = session.scalar(select(func.count()).select_from(query.subquery()))
+    rows = session.scalars(query.order_by(Document.created_at.desc()).limit(limit).offset(offset))
+    counts = dict(session.execute(
+        select(Invoice.document_id, func.count()).group_by(Invoice.document_id)).all())
+    return {"total": total, "documents": [
+        {**doc_summary(d), "invoice_count": counts.get(d.id, 0)} for d in rows]}
+
+
+@router.get("/documents/{doc_id}", summary="Document status, invoices, issues and history")
+def get_document(doc_id: str, include_text: bool = False, session: Session = Depends(get_session)):
+    doc = get_or_404(session, Document, doc_id, "Document")
+    out = doc_summary(doc)
+    out["pages"] = [{"page_no": p.page_no, "label": p.label, "method": p.method,
+                     "ocr_confidence": p.ocr_confidence,
+                     **({"text": p.text, "tables": p.tables} if include_text else {})}
+                    for p in doc.pages]
+    out["invoices"] = [invoice_out(i) for i in doc.invoices]
+    out["events"] = [{"event": e.event, "detail": e.detail, "at": e.created_at} for e in doc.events]
+    return out
+
+
+@router.get("/documents/{doc_id}/file", summary="Download the original file")
+def download_file(doc_id: str, session: Session = Depends(get_session)):
+    doc = get_or_404(session, Document, doc_id, "Document")
+    path = Path(doc.stored_path)
+    if not path.is_file():
+        raise HTTPException(410, "File no longer stored")
+    media = MEDIA.get(doc.file_type) or {".png": "image/png", ".tif": "image/tiff",
+                                         ".tiff": "image/tiff"}.get(path.suffix, "image/jpeg")
+    return FileResponse(path, media_type=media, filename=doc.filename,
+                        content_disposition_type="inline")
+
+
+@router.post("/documents/{doc_id}/reprocess", status_code=202, summary="Re-run a document")
+def reprocess(doc_id: str, session: Session = Depends(get_session)):
+    doc = get_or_404(session, Document, doc_id, "Document")
+    if doc.status in BUSY:
+        raise HTTPException(409, "Document is already being processed")
+    doc.status = "queued"
+    session.add(ProcessingEvent(document_id=doc.id, event="reprocess_requested"))
+    session.commit()
+    enqueue_document(doc.id)
+    return doc_summary(doc)
+
+
+@router.post("/documents/reprocess-failed", status_code=202, summary="Re-run every failed document")
+def reprocess_failed(session: Session = Depends(get_session)):
+    docs = session.scalars(select(Document).where(Document.status == "failed")).all()
+    for d in docs:
+        d.status = "queued"
+        session.add(ProcessingEvent(document_id=d.id, event="reprocess_requested", detail={"bulk": True}))
+    session.commit()
+    for d in docs:
+        enqueue_document(d.id)
+    return {"requeued": [d.id for d in docs]}
+
+
+@router.get("/stats", summary="Dashboard counters", tags=["stats"])
+def stats(session: Session = Depends(get_session)):
+    by_status = dict(session.execute(select(Document.status, func.count()).group_by(Document.status)).all())
+    issues = dict(session.execute(select(ValidationIssue.code, func.count())
+                                  .group_by(ValidationIssue.code)).all())
+    avg_ms = session.scalar(select(func.avg(Document.processing_ms)).where(Document.processing_ms.is_not(None)))
+    return {
+        "documents": sum(by_status.values()), "documents_by_status": by_status,
+        "invoices": session.scalar(select(func.count(Invoice.id))),
+        "invoices_needing_review": session.scalar(select(func.count(Invoice.id)).where(Invoice.needs_review)),
+        "issues_by_code": issues,
+        "avg_processing_ms": round(avg_ms) if avg_ms else None,
+    }

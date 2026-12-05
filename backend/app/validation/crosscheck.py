@@ -125,4 +125,4 @@ def refresh_review_flags(session: Session, invoice_ids: set[str]) -> None:
     session.flush()
     for inv in session.scalars(select(Invoice).where(Invoice.id.in_(invoice_ids))):
         session.refresh(inv, ["issues"])
-        inv.needs_review = any(i.severity == "error" for i in inv.issues)
+        inv.needs_review = not inv.approved and any(i.severity == "error" for i in inv.issues)

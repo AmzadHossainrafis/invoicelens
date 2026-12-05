@@ -6,7 +6,7 @@ import time
 
 from redis import Redis
 from rq import Queue, Retry
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from .ai.extractor import PageText, extract_invoices
 from .ai.llm import LLMError
@@ -17,11 +17,13 @@ from .extraction import ExtractionError, extract
 from .models import (Document, DocumentPage, Invoice, LineItem, ProcessingEvent,
                      ValidationIssue)
 from .validation import needs_review, validate_invoice
+from .ai.embeddings import embed_texts, invoice_summary
 from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm_number,
                                     refresh_review_flags)
+from .validation.service import lock, resync_doc_status
 
 PAGE_COMMIT_EVERY = 25
-CROSSCHECK_LOCK = 7_731_001  # pg advisory lock id: one worker cross-checks at a time
+MIN_WORDS_TO_EMBED = 12
 
 
 def get_queue() -> Queue:
@@ -78,7 +80,7 @@ def _ai_extract(pages: list[DocumentPage]) -> list[dict]:
 
 def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice]:
     """Replace this document's invoices, validate them and cross-check against all others."""
-    session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CROSSCHECK_LOCK})
+    lock(session)
     old_ids = list(session.scalars(select(Invoice.id).where(Invoice.document_id == doc.id)))
     touched = clear_cross_issues(session, old_ids)
     for inv in session.scalars(select(Invoice).where(Invoice.document_id == doc.id)):
@@ -107,18 +109,33 @@ def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice
     for inv in saved:
         touched |= crosscheck_invoice(session, inv)
     refresh_review_flags(session, touched)
-    _resync_doc_status(session, touched - {i.id for i in saved})
+    # other documents whose invoices gained/lost cross-check errors update their status
+    others = touched - {i.id for i in saved}
+    if others:
+        resync_doc_status(session, set(session.scalars(
+            select(Invoice.document_id).where(Invoice.id.in_(others)))) - {doc.id})
     return saved
 
 
-def _resync_doc_status(session, invoice_ids: set[str]) -> None:
-    """Other documents whose invoices gained/lost cross-check errors update their status."""
-    if not invoice_ids:
-        return
-    doc_ids = set(session.scalars(select(Invoice.document_id).where(Invoice.id.in_(invoice_ids))))
-    for d in session.scalars(select(Document).where(Document.id.in_(doc_ids))):
-        if d.status in ("completed", "needs_review"):
-            d.status = "needs_review" if any(i.needs_review for i in d.invoices) else "completed"
+def index_for_search(session, doc: Document, pages: list[DocumentPage],
+                     invoices: list[Invoice]) -> None:
+    """Embed invoices and pages. Failure here never fails the document: keyword search still works."""
+    try:
+        if invoices:
+            for inv, vec in zip(invoices, embed_texts([invoice_summary(i) for i in invoices])):
+                inv.embedding = vec
+        # skip near-empty pages and raw sheet dumps: they add noise to semantic ranking
+        # (spreadsheet rows are still searchable through their invoice embeddings)
+        text_pages = [p for p in pages if p.method in ("text", "ocr")
+                      and len(p.text.split()) >= MIN_WORDS_TO_EMBED]
+        if text_pages:
+            for p, vec in zip(text_pages, embed_texts([p.text for p in text_pages])):
+                p.embedding = vec
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        _log(session, doc, "embedding_failed", error=_safe_error(e, doc))
+        session.commit()
 
 
 def _safe_error(e: Exception, doc: Document) -> str:
@@ -144,6 +161,8 @@ def process_document(doc_id: str) -> None:
 
         extracted = _ai_extract(pages)
         invoices = save_invoices(session, doc, extracted)
+        session.commit()
+        index_for_search(session, doc, pages, invoices)
         doc.processing_ms = int((time.perf_counter() - started) * 1000)
 
         if not invoices:
