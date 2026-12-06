@@ -15,7 +15,7 @@ Five layers, from fast and isolated to slow and real:
 - fail-fast on a daily quota;
 - disabling the SDK's built-in retries.
 
-The evaluation runs then used up the Gemini free tier's daily quota: 500 generation requests and the embedding quota. The fail-fast path was verified live against that real exhausted quota. An upload failed in 4 s with "Gemini API quota exhausted; it resets in about 18 h. Use Reprocess after that."; before the change it took 65 s and stored the raw API error. **Re-run `e2e_check.py` and `ui_check.py` once the quota has reset.**
+The evaluation runs then used up the Gemini free tier's daily quota: 500 generation requests and the embedding quota. The fail-fast path was verified live against that real exhausted quota. An upload failed in 4 s and showed only "Processing failed", with the cause in the worker log. Before the change it took 65 s and showed users the raw API error. **Re-run `e2e_check.py` and `ui_check.py` once the quota has reset.**
 
 ## How to run
 
@@ -102,4 +102,5 @@ Each is covered by a test now.
 | Evaluation | PDF two-column text glued together, giving a wrong invoice number |
 | e2e after SDK upgrade | Duplicate Gemini clients created by parallel threads: one closed the connection pool under the others ("client has been closed") |
 | Evaluation (quota exhausted) | An embedding outage added 60 s of backoff per document. Fixed with the shared cooldown and later backfill. |
-| Live, quota exhausted | A daily quota went through 65 s of retries, and the SDK's hidden retries were stacked on ours. Now it fails in 4 s with a clear message. |
+| Live, quota exhausted | A daily quota went through 65 s of retries, and the SDK's hidden retries were stacked on ours. Now it fails in 4 s. |
+| Review of user-facing errors | AI/API error details (quota, status codes, model names) reached users in the document error, its history and search messages. Users now see only "Processing failed" / "Semantic search failed"; details go to the server log. |

@@ -2,12 +2,13 @@
 
 Pipeline: extract text -> AI extraction -> validation -> cross-checks -> status.
 """
+import logging
 import time
 
 from sqlalchemy import select
 
 from .ai.extractor import PageText, extract_invoices, extract_invoices_vision
-from .ai.llm import LLMError, QuotaExhausted
+from .ai.llm import QuotaExhausted
 from .ai.sheet_extractor import extract_from_table
 from .config import settings
 from .db import SessionLocal
@@ -22,6 +23,10 @@ from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm
 from .validation.service import lock, resync_doc_status
 from .jobs import DocumentLock, enqueue, new_job_id
 
+log = logging.getLogger("invoicelens.tasks")
+# What users see when processing fails for any reason other than a bad file. AI/API error details
+# (quota, rate limits, model output) are never shown to users; they go to the worker log only.
+FAILED_MSG = "Processing failed"
 PAGE_COMMIT_EVERY = 25
 MIN_WORDS_TO_EMBED = 12
 VISION_BATCH = 40  # pages rendered into memory at a time
@@ -158,9 +163,10 @@ def index_for_search(session, doc: Document, pages: list[DocumentPage],
             for p, vec in zip(text_pages, embed_texts([p.text for p in text_pages])):
                 p.embedding = vec
         session.commit()
-    except Exception as e:
+    except Exception:
+        log.warning("document %s: embedding failed", doc.id, exc_info=True)
         session.rollback()
-        _log(session, doc, "embedding_failed", error=_safe_error(e, doc))
+        _log(session, doc, "embedding_failed")
         session.commit()
 
 
@@ -210,20 +216,27 @@ def process_document(doc_id: str) -> None:
             final = "needs_review" if any(i.needs_review for i in invoices) else "completed"
         _set_status(session, doc, final, invoices=len(invoices), ms=doc.processing_ms)
 
-    except (ExtractionError, QuotaExhausted) as e:
-        # bad file, or a quota that resets in hours: retrying now won't help, fail permanently
-        # (the user re-runs it with Reprocess / Reprocess failed)
+    except ExtractionError as e:
+        # bad file (corrupted, password-protected...): retrying won't help, and the reason
+        # helps the user, so it is shown
         session.rollback()
         doc = session.get(Document, doc_id)
         doc.error = _safe_error(e, doc)
         _set_status(session, doc, "failed", error=doc.error, retryable=False)
-    except Exception as e:
-        # LLM outage, DB error, OCR crash...: record it and let RQ retry
+    except QuotaExhausted:
+        # quota resets in hours: retrying now won't help; the user re-runs it with Reprocess
+        log.exception("document %s: AI quota exhausted", doc_id)
         session.rollback()
         doc = session.get(Document, doc_id)
-        doc.error = f"{type(e).__name__}: {_safe_error(e, doc)}"
-        _set_status(session, doc, "failed", error=doc.error,
-                    retryable=True, llm=isinstance(e, LLMError))
+        doc.error = FAILED_MSG
+        _set_status(session, doc, "failed", error=FAILED_MSG, retryable=False)
+    except Exception:
+        # LLM outage, DB error, OCR crash...: details to the log only; let RQ retry
+        log.exception("document %s: processing failed", doc_id)
+        session.rollback()
+        doc = session.get(Document, doc_id)
+        doc.error = FAILED_MSG
+        _set_status(session, doc, "failed", error=FAILED_MSG, retryable=True)
         raise
     finally:
         doc_lock.release()

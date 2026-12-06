@@ -26,7 +26,7 @@ Prepare these files in one folder (all from `backend/eval/dataset/`):
 
 Open in browser tabs: `http://localhost:3000` (app) and `http://localhost:8000/docs` (API).
 
-Semantic search needs the Gemini embedding quota. If the free-tier daily quota is used up, it returns a "semantic search unavailable" message (keyword search still works). Try one semantic search before recording.
+Semantic search needs the Gemini embedding quota. If the free-tier daily quota is used up, it returns "Semantic search failed" (keyword search still works). Try one semantic search before recording.
 
 ## 1 · Intro (0:00 – 0:45)
 

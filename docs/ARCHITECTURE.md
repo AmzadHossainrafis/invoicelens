@@ -73,8 +73,9 @@ flowchart TD
 |---|---|
 | Corrupted, password-protected, unknown or empty file | Rejected at upload, or `failed` with a readable message. No server paths leak. |
 | PDF damaged but repairable (e.g. truncated download) | MuPDF repairs it. The invoices are kept but get `SOURCE_FILE_DAMAGED` (error), so a person checks them. |
+| Any AI/API failure, as seen by users | Users see only "Processing failed" (documents) or "Semantic search failed" (search). Quota, status codes and model details are written to the server log, never to API responses or the processing history. Bad-file reasons such as "PDF is password-protected" are still shown, because they help the user. |
 | Gemini error, timeout (120 s) or rate limit | Up to 5 attempts with exponential backoff and jitter, then an RQ retry (2×), then `failed`. **Reprocess** and **Reprocess all failed** re-run it. |
-| Daily generation quota exhausted (429 with a retry delay of hours) | No pointless retries: the document fails within seconds with "Gemini API quota exhausted; it resets in about N h. Use Reprocess after that." **Reprocess failed** re-runs everything once the quota resets. The SDK's own hidden retries are disabled, so one quota-aware retry policy applies. |
+| Daily generation quota exhausted (429 with a retry delay of hours) | No pointless retries: the document fails within seconds. **Reprocess failed** re-runs everything once the quota resets. The SDK's own hidden retries are disabled, so one quota-aware retry policy applies. |
 | Embedding quota exhausted (429) | One quick retry. Then a 5-minute cooldown flag in Redis, shared by all workers, makes later documents skip embedding immediately. The maintenance loop backfills the missing vectors afterwards. Keyword search keeps working meanwhile. |
 | Worker killed mid-document | The document lock expires within 60 s (it has no heartbeat any more). The maintenance loop re-queues the document and gives up after 3 interrupted attempts. |
 | Same document processed twice at once | Prevented by the per-document Redis lock. Reprocessing is idempotent: old results are replaced, not duplicated. |

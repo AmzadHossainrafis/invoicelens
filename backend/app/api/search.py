@@ -4,6 +4,8 @@ mode=keyword   Postgres full-text search on page text + partial match on invoice
 mode=semantic  Gemini embedding of the query, nearest invoices and pages by cosine similarity
 mode=hybrid    both, merged with Reciprocal Rank Fusion (default)
 """
+import logging
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,6 +18,7 @@ from ..models import Document, DocumentPage, Invoice, LineItem
 from .common import invoice_brief, require_api_key
 from .invoices import _like
 
+log = logging.getLogger("invoicelens.search")
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["search"])
 RRF_K = 60
 
@@ -111,13 +114,15 @@ def search(q: str = Query(..., min_length=1, max_length=500),
         try:
             hits = semantic_search(session, q, limit)
         except Exception as e:
-            raise HTTPException(503, f"Semantic search unavailable: {type(e).__name__}") from e
+            log.warning("semantic search failed", exc_info=True)
+            raise HTTPException(503, "Semantic search failed") from e
     else:
         kw = keyword_search(session, q, limit)
         try:
             hits = rrf(kw, semantic_search(session, q, limit))
         except Exception as e:
-            hits, warning = kw, f"Semantic search unavailable ({type(e).__name__}); keyword results only"
+            log.warning("semantic part of hybrid search failed", exc_info=True)
+            hits, warning = kw, "Semantic search failed; showing keyword results only"
     for h in hits:
         h.pop("key", None)
     return {"query": q, "mode": mode, "warning": warning, "results": hits[:limit]}

@@ -316,6 +316,7 @@ def test_embedding_failure_does_not_fail_document(client, tmp_path, monkeypatch)
     d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
     assert d["status"] == "completed"
     assert "embedding_failed" in [e["event"] for e in d["events"]]
+    assert "quota" not in str(d)  # error details stay in the server log
 
 
 def test_llm_outage_marks_failed_and_reprocess_recovers(client, tmp_path, monkeypatch):
@@ -328,7 +329,8 @@ def test_llm_outage_marks_failed_and_reprocess_recovers(client, tmp_path, monkey
     with pytest.raises(extractor_llm_error):
         tasks.process_document(doc["id"])  # RQ would retry this
     d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
-    assert d["status"] == "failed" and "503" in d["error"]
+    assert d["status"] == "failed" and d["error"] == "Processing failed"
+    assert "503" not in str(d) and "Gemini" not in str(d) and "LLM" not in str(d)  # no details leak
 
     monkeypatch.setattr(extractor, "generate_json", fake_generate_json)  # Gemini is back
     r = client.post("/documents/reprocess-failed", headers=KEY)
