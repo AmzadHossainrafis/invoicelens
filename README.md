@@ -2,7 +2,7 @@
 
 AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos, TIFFs, Excel or CSV files. InvoiceLens extracts the invoice fields and line items with Google Gemini, checks every value with plain code, cross-checks documents against each other (PDF↔PDF, PDF↔Excel), and sends anything doubtful to a person for review. Everything is searchable by keyword and by meaning.
 
-[Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
 
 ## What it does
 
@@ -52,7 +52,7 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 
 ## API
 
-All endpoints except `/health` require `X-API-Key`. Full schemas are at `/docs`.
+All endpoints except `/health` require `X-API-Key`. See the **[API reference](docs/API.md)** for parameters, real request/response examples, objects and error codes, or the interactive docs at `/docs`.
 
 | Method and path | Purpose |
 |---|---|

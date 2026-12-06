@@ -10,7 +10,7 @@ from .router import ExtractedPage, ExtractionError
 MAX_ROWS = 50_000
 
 
-def _frame_to_page(df: pd.DataFrame, page_no: int, label: str) -> ExtractedPage:
+def _frame_to_page(df: pd.DataFrame, page_no: int, label: str | None) -> ExtractedPage:
     df = df.dropna(how="all").dropna(axis=1, how="all").head(MAX_ROWS)
     df.columns = [str(c).strip() for c in df.columns]
     # via JSON so dates become ISO strings and NaN becomes null (safe for the JSON column)
@@ -35,7 +35,7 @@ def _read_csv(path: Path) -> pd.DataFrame:
 def extract_sheet(path: str | Path, kind: str) -> Iterator[ExtractedPage]:
     path = Path(path)
     if kind == "csv":
-        yield _frame_to_page(_read_csv(path), 1, path.name)
+        yield _frame_to_page(_read_csv(path), 1, None)  # never the stored (random) file name
         return
 
     engine = "openpyxl" if kind == "xlsx" else "xlrd"

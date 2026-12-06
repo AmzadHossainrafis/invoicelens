@@ -106,6 +106,7 @@ def test_csv_semicolon_and_latin1(tmp_path):
     p.write_bytes("supplier;total\nCafé Ltd;99.5\n".encode("latin-1"))
     (page,) = list(extract(p))
     assert page.tables[0]["rows"][0] == {"supplier": "Café Ltd", "total": 99.5}
+    assert page.label is None  # the stored file name must never be exposed
 
 
 @pytest.mark.parametrize("name,content", [
