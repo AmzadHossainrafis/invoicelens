@@ -178,7 +178,10 @@ def main():
 
     # ---------- Day 3: search ----------
     def search(q, mode):
-        return c.get(f"{API}/search", params={"q": q, "mode": mode, "limit": 5}, headers=KEY).json()
+        r = c.get(f"{API}/search", params={"q": q, "mode": mode, "limit": 5}, headers=KEY)
+        body = r.json()
+        # e.g. 503 when the embedding quota is exhausted: record a failed check, keep going
+        return body if r.status_code == 200 else {"results": [], "warning": body.get("detail")}
 
     r = search("BX-7781", "keyword")
     check("Keyword search by invoice number", r["results"] and r["results"][0]["invoice"]["invoice_number"] == "BX-7781"
@@ -191,9 +194,10 @@ def main():
         top = next((h for h in r["results"] if h["type"] == "invoice"), None)
         got = top and top["invoice"]["supplier_name"]
         check(f"Semantic search '{q}' (words not in document)", got and got.lower() == expect.lower(),
-              f"top={got} score={top and top['score']}")
+              f"top={got} score={top and top['score']}" if r["results"] else f"error: {r['warning']}")
     r = search("paper", "hybrid")
-    check("Hybrid search", r["results"] and r["warning"] is None, f"{len(r['results'])} results")
+    check("Hybrid search (keyword + semantic)", r["results"] and r["warning"] is None,
+          f"{len(r['results'])} results" + (f"; {r['warning']}" if r["warning"] else ""))
 
     # ---------- Day 3: corrections ----------
     s = inv("bengal_scan.jpg", "BX-7781")

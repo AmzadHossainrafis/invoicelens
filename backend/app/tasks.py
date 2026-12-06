@@ -6,12 +6,13 @@ import time
 
 from sqlalchemy import select
 
-from .ai.extractor import PageText, extract_invoices
-from .ai.llm import LLMError
+from .ai.extractor import PageText, extract_invoices, extract_invoices_vision
+from .ai.llm import LLMError, QuotaExhausted
 from .ai.sheet_extractor import extract_from_table
 from .config import settings
 from .db import SessionLocal
 from .extraction import ExtractionError, extract
+from .extraction.render import render_page
 from .models import (Document, DocumentPage, Invoice, LineItem, ProcessingEvent,
                      ValidationIssue)
 from .validation import needs_review, validate_invoice
@@ -23,6 +24,8 @@ from .jobs import DocumentLock, enqueue, new_job_id
 
 PAGE_COMMIT_EVERY = 25
 MIN_WORDS_TO_EMBED = 12
+VISION_BATCH = 40  # pages rendered into memory at a time
+VISION_WIDTH = 1600
 
 
 def enqueue_document(doc_id: str, job_id: str | None = None) -> None:
@@ -61,17 +64,44 @@ def _extract_pages(session, doc: Document) -> list[DocumentPage]:
     return pages
 
 
-def _ai_extract(pages: list[DocumentPage]) -> list[dict]:
-    invoices = []
+def _vision_pages(pages: list[DocumentPage]) -> list[int]:
+    """Scanned pages whose OCR is too unreliable to extract from: Gemini reads the image instead."""
+    ocr = [p for p in pages if p.method == "ocr"]
+    if settings.vision_mode == "off" or not ocr:
+        return []
+    if settings.vision_mode != "always":
+        ocr = [p for p in ocr if (p.ocr_confidence or 0) < settings.vision_ocr_threshold]
+    return [p.page_no for p in ocr][: settings.vision_max_pages]
+
+
+def _run_vision(doc: Document, pages: list[DocumentPage], page_nos: list[int]) -> list[dict]:
+    by_no = {p.page_no: PageText(p.page_no, p.text, p.ocr_confidence) for p in pages}
+    out = []
+    for i in range(0, len(page_nos), VISION_BATCH):
+        batch = page_nos[i:i + VISION_BATCH]
+        images = [(n, render_page(doc.stored_path, doc.file_type, n, VISION_WIDTH, "JPEG")) for n in batch]
+        out += extract_invoices_vision(images, by_no)
+    return out
+
+
+def _ai_extract(doc: Document, pages: list[DocumentPage]) -> list[dict]:
+    vision = _vision_pages(pages)
     text_pages = [PageText(p.page_no, p.text, p.ocr_confidence)
-                  for p in pages if p.method in ("text", "ocr")]
-    if text_pages:
-        invoices += extract_invoices(text_pages)
+                  for p in pages if p.method in ("text", "ocr") and p.page_no not in vision]
+    invoices = extract_invoices(text_pages) if text_pages else []
+    if settings.vision_mode == "auto" and not vision and not invoices:
+        # OCR text looked fine but no invoice was found in it: let vision look at the scans once
+        vision = [p.page_no for p in pages if p.method == "ocr"][: settings.vision_max_pages]
+    if vision:
+        invoices += _run_vision(doc, pages, vision)
     for p in pages:
         if p.method == "table" and p.tables:
             t = p.tables[0]
             invoices += extract_from_table(t["columns"], t["rows"], p.page_no)
-    return invoices
+    if any(p.label == "REPAIRED" for p in pages):
+        for inv in invoices:
+            inv["source_damaged"] = True
+    return sorted(invoices, key=lambda i: (i.get("page_start") or 0))
 
 
 def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice]:
@@ -163,21 +193,26 @@ def process_document(doc_id: str) -> None:
         pages = _extract_pages(session, doc)
         _set_status(session, doc, "extracting_fields", pages=len(pages))
 
-        extracted = _ai_extract(pages)
+        if any(p.label == "REPAIRED" for p in pages):
+            _log(session, doc, "file_repaired", note="damaged file; content may be incomplete")
+        extracted = _ai_extract(doc, pages)
         invoices = save_invoices(session, doc, extracted)
         session.commit()
         index_for_search(session, doc, pages, invoices)
         doc.processing_ms = int((time.perf_counter() - started) * 1000)
 
         if not invoices:
-            doc.error = "No invoice or receipt found in this document"
+            doc.error = ("The file is damaged and no invoice could be recovered"
+                         if any(p.label == "REPAIRED" for p in pages)
+                         else "No invoice or receipt found in this document")
             final = "needs_review"
         else:
             final = "needs_review" if any(i.needs_review for i in invoices) else "completed"
         _set_status(session, doc, final, invoices=len(invoices), ms=doc.processing_ms)
 
-    except ExtractionError as e:
-        # bad file: retrying won't help, fail permanently
+    except (ExtractionError, QuotaExhausted) as e:
+        # bad file, or a quota that resets in hours: retrying now won't help, fail permanently
+        # (the user re-runs it with Reprocess / Reprocess failed)
         session.rollback()
         doc = session.get(Document, doc_id)
         doc.error = _safe_error(e, doc)

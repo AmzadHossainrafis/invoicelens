@@ -1,0 +1,6 @@
+Rechnung;Datum;Lieferant;Kunde;Artikel;Menge;Einzelpreis;Betrag;Netto;MwSt;Brutto;Waehrung
+B-42351;2024-08-22;Northwind Traders Ltd;Bluth Property Co.;Office chairs;5;803,15;4.015,75;4.693,49;234,67;4.928,16;EUR
+B-42351;2024-08-22;Northwind Traders Ltd;Bluth Property Co.;Office chairs;1;677,74;677,74;4.693,49;234,67;4.928,16;EUR
+INV-55682;2025-05-10;Meghna Paper & Stationery;Cyberdyne Systems;Archive boxes;10;474,19;4.741,90;4.741,90;948,38;5.690,28;EUR
+B-77417;2025-08-03;Chittagong Steel Fabricators;Stark Industrial Group;Steel plate 6mm;10;189,50;1.895,00;2.161,85;324,28;2.486,13;EUR
+B-77417;2025-08-03;Chittagong Steel Fabricators;Stark Industrial Group;Welding service (hours);5;53,37;266,85;2.161,85;324,28;2.486,13;EUR

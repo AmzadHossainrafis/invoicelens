@@ -1,0 +1,664 @@
+{
+ "run_at": "2026-12-06T12:56:45+00:00",
+ "dataset": {
+  "documents": 43,
+  "labeled_invoices": 53,
+  "categories": {
+   "digital_pdf": 12,
+   "receipt_pdf": 3,
+   "multi_invoice_pdf": 2,
+   "multi_page_invoice": 1,
+   "scanned_pdf": 6,
+   "photo": 5,
+   "photo_poor": 2,
+   "png": 3,
+   "tiff": 1,
+   "xlsx": 2,
+   "csv": 1,
+   "non_invoice": 2,
+   "corrupted": 3
+  }
+ },
+ "documents": {
+  "valid": 40,
+  "succeeded": 40,
+  "failed": 0,
+  "success_rate": 1.0,
+  "failure_rate": 0.0,
+  "failed_files": [],
+  "corrupted_correctly_rejected": 2,
+  "corrupted_recovered_and_flagged": 1,
+  "corrupted_total": 3,
+  "non_invoice_correct": 2,
+  "non_invoice_total": 2
+ },
+ "detection": {
+  "recall": 1.0,
+  "precision": 1.0,
+  "extra_invoices": 0
+ },
+ "fields": {
+  "invoice_number": {
+   "accuracy": 0.9433962264150944,
+   "correct": 50,
+   "wrong": 3
+  },
+  "invoice_date": {
+   "accuracy": 0.9622641509433962,
+   "correct": 50,
+   "correct_null": 1,
+   "wrong": 2
+  },
+  "supplier_name": {
+   "accuracy": 1.0,
+   "correct": 53
+  },
+  "customer_name": {
+   "accuracy": 0.9811320754716981,
+   "correct": 47,
+   "correct_null": 5,
+   "missed": 1
+  },
+  "subtotal": {
+   "accuracy": 1.0,
+   "correct": 52,
+   "correct_null": 1
+  },
+  "tax": {
+   "accuracy": 1.0,
+   "correct": 52,
+   "correct_null": 1
+  },
+  "total": {
+   "accuracy": 1.0,
+   "correct": 53
+  },
+  "currency": {
+   "accuracy": 1.0,
+   "correct": 53
+  }
+ },
+ "fields_overall": {
+  "accuracy": 0.9858490566037735,
+  "correct": 410,
+  "wrong": 5,
+  "correct_null": 8,
+  "missed": 1,
+  "hallucination_rate_on_absent_fields": 0.0
+ },
+ "field_accuracy_by_category": {
+  "csv": 1.0,
+  "digital_pdf": 0.9895833333333334,
+  "multi_invoice_pdf": 1.0,
+  "multi_page_invoice": 1.0,
+  "photo": 0.975,
+  "photo_poor": 0.75,
+  "png": 1.0,
+  "receipt_pdf": 1.0,
+  "scanned_pdf": 1.0,
+  "tiff": 1.0,
+  "xlsx": 1.0
+ },
+ "line_items": {
+  "invoices_with_items": 43,
+  "all_items_exact": 0.9767441860465116,
+  "line_amount_recall": 0.9767441860465116
+ },
+ "validation": {
+  "planted": {
+   "DUPLICATE_INVOICE": {
+    "expected": 2,
+    "found": 2
+   },
+   "TOTAL_MISMATCH": {
+    "expected": 5,
+    "found": 5
+   },
+   "LINE_ITEM_MISMATCH": {
+    "expected": 1,
+    "found": 1
+   },
+   "MISSING_FIELD": {
+    "expected": 1,
+    "found": 1
+   }
+  },
+  "cross": {
+   "CROSS_VERIFIED": {
+    "expected": 14,
+    "found": 14
+   },
+   "CROSS_MISMATCH": {
+    "expected": 6,
+    "found": 6
+   }
+  },
+  "needs_review": {
+   "tp": 14,
+   "fp": 0,
+   "fn": 1,
+   "tn": 38,
+   "recall": 0.9333333333333333,
+   "false_flag_rate": 0.0
+  },
+  "extraction_errors_caught": {
+   "invoices_with_extraction_errors": 4,
+   "flagged_for_review": 3
+  },
+  "extraction_source": {
+   "llm": 28,
+   "vision": 12,
+   "spreadsheet": 13
+  },
+  "false_flags": []
+ },
+ "timing": {
+  "wall_clock_s": 197.5,
+  "workers": 2,
+  "per_document_s": {
+   "mean": 8.180375,
+   "median": 7.1005,
+   "p95": 15.076,
+   "max": 16.251
+  },
+  "pages_processed": 48,
+  "per_page_s": 6.816979166666666,
+  "throughput_docs_per_min": 12.153856277053375,
+  "by_category_mean_s": {
+   "csv": 3.8,
+   "digital_pdf": 4.8,
+   "multi_invoice_pdf": 10.8,
+   "multi_page_invoice": 10.4,
+   "non_invoice": 5.6,
+   "photo": 9.3,
+   "photo_poor": 10.2,
+   "png": 9.5,
+   "receipt_pdf": 4.5,
+   "scanned_pdf": 14.6,
+   "tiff": 15.9,
+   "xlsx": 4.6
+  }
+ },
+ "per_document": [
+  {
+   "file": "digital_00.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 4937,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_01.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4735,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_02.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4507,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_03.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 3933,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_04.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4938,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_05.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 5582,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_06.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 4870,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_07.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 5282,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_08.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4304,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_09.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 4869,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_10.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 5549,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "digital_11.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 4639,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "receipt_00.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4198,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "receipt_01.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 4016,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "receipt_02.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 5285,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "batch_00.pdf",
+   "category": "multi_invoice_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 6647,
+   "pages": 3,
+   "invoices_found": 3,
+   "error": null
+  },
+  {
+   "file": "batch_01.pdf",
+   "category": "multi_invoice_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 14998,
+   "pages": 4,
+   "invoices_found": 3,
+   "error": null
+  },
+  {
+   "file": "long_invoice.pdf",
+   "category": "multi_page_invoice",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 10446,
+   "pages": 2,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_00.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 14938,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_01.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 16251,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_02.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 14329,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_03.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 13498,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_04.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 15076,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "scan_05.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 13440,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_00.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 8605,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_01.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 8876,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_02.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 9692,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_03.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 9291,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_04_poor.jpg",
+   "category": "photo_poor",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 10929,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "photo_05_poor.jpg",
+   "category": "photo_poor",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 9514,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "image_00.png",
+   "category": "png",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 9916,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "image_01.png",
+   "category": "png",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 9954,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "image_02.png",
+   "category": "png",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 8779,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "fax_batch.tiff",
+   "category": "tiff",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 15911,
+   "pages": 2,
+   "invoices_found": 2,
+   "error": null
+  },
+  {
+   "file": "resubmitted_photo.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 10223,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "category": "xlsx",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 5467,
+   "pages": 2,
+   "invoices_found": 6,
+   "error": null
+  },
+  {
+   "file": "payables_export.xlsx",
+   "category": "xlsx",
+   "expect": "invoices",
+   "status": "needs_review",
+   "ms": 3786,
+   "pages": 1,
+   "invoices_found": 4,
+   "error": null
+  },
+  {
+   "file": "eu_lines.csv",
+   "category": "csv",
+   "expect": "invoices",
+   "status": "completed",
+   "ms": 3836,
+   "pages": 1,
+   "invoices_found": 3,
+   "error": null
+  },
+  {
+   "file": "letter.pdf",
+   "category": "non_invoice",
+   "expect": "no_invoices",
+   "status": "needs_review",
+   "ms": 3615,
+   "pages": 1,
+   "invoices_found": 0,
+   "error": "No invoice or receipt found in this document"
+  },
+  {
+   "file": "packing_list.png",
+   "category": "non_invoice",
+   "expect": "no_invoices",
+   "status": "needs_review",
+   "ms": 7554,
+   "pages": 1,
+   "invoices_found": 0,
+   "error": "No invoice or receipt found in this document"
+  },
+  {
+   "file": "corrupt_truncated.pdf",
+   "category": "corrupted",
+   "expect": "reject",
+   "status": "needs_review",
+   "ms": 4424,
+   "pages": 1,
+   "invoices_found": 1,
+   "error": null
+  },
+  {
+   "file": "corrupt_not_an_image.jpg",
+   "category": "corrupted",
+   "expect": "reject",
+   "status": "rejected_at_upload",
+   "ms": null,
+   "pages": null,
+   "invoices_found": 0,
+   "error": "Unsupported or unrecognised file type: corrupt_not_an_image.jpg"
+  },
+  {
+   "file": "corrupt_zip.xlsx",
+   "category": "corrupted",
+   "expect": "reject",
+   "status": "failed",
+   "ms": null,
+   "pages": null,
+   "invoices_found": 0,
+   "error": "Corrupted or unreadable XLSX: File is not a zip file"
+  }
+ ],
+ "errors": [
+  {
+   "file": "digital_06.pdf",
+   "category": "digital_pdf",
+   "field": "invoice_number",
+   "outcome": "wrong",
+   "gt": "2024-70163",
+   "pred": "2024-70163VAT"
+  },
+  {
+   "file": "photo_01.jpg",
+   "category": "photo",
+   "field": "customer_name",
+   "outcome": "missed",
+   "gt": "Soylent Foods Ltd",
+   "pred": null
+  },
+  {
+   "file": "photo_04_poor.jpg",
+   "category": "photo_poor",
+   "field": "invoice_number",
+   "outcome": "wrong",
+   "gt": "41188",
+   "pred": "41159"
+  },
+  {
+   "file": "photo_04_poor.jpg",
+   "category": "photo_poor",
+   "field": "invoice_date",
+   "outcome": "wrong",
+   "gt": "2024-10-10",
+   "pred": "2024-10-18"
+  },
+  {
+   "file": "photo_05_poor.jpg",
+   "category": "photo_poor",
+   "field": "invoice_number",
+   "outcome": "wrong",
+   "gt": "INV-99775",
+   "pred": "INV-98779"
+  },
+  {
+   "file": "photo_05_poor.jpg",
+   "category": "photo_poor",
+   "field": "invoice_date",
+   "outcome": "wrong",
+   "gt": "2025-08-14",
+   "pred": "2023-09-08"
+  }
+ ]
+}

@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     gemini_embed_model: str = "gemini-embedding-001"
     api_key: str = "change-me"
     llm_concurrency: int = 3
+    gemini_timeout_s: int = 120
+    gemini_thinking_budget: int = 0
+    # scanned pages: use Gemini vision instead of OCR text when OCR confidence is below the threshold
+    vision_mode: str = "auto"  # auto | always | off
+    vision_ocr_threshold: float = 0.90
+    vision_max_pages: int = 300
     review_confidence_threshold: float = 0.7
     amount_tolerance: float = 0.02
     cors_origins: str = "http://localhost:3000"

@@ -153,3 +153,103 @@ def test_sheet_llm_hallucinated_column_ignored(fake_llm):
 def test_non_invoice_sheet(fake_llm):
     fake_llm([{"contains_invoice_data": False, "mapping": {}}])
     assert sheet_extractor.extract_from_table(["Name", "Age"], [{"Name": "a", "Age": 3}], 1) == []
+
+
+# ---------- vision fallback for poor scans ----------
+
+def test_vision_used_only_for_low_confidence_scans(monkeypatch):
+    from types import SimpleNamespace as P
+    from app import tasks
+    from app.config import settings
+    pages = [P(page_no=1, method="text", ocr_confidence=None), P(page_no=2, method="ocr", ocr_confidence=0.95),
+             P(page_no=3, method="ocr", ocr_confidence=0.62)]
+    monkeypatch.setattr(settings, "vision_mode", "auto")
+    assert tasks._vision_pages(pages) == [3]
+    monkeypatch.setattr(settings, "vision_mode", "always")
+    assert tasks._vision_pages(pages) == [2, 3]
+    monkeypatch.setattr(settings, "vision_mode", "off")
+    assert tasks._vision_pages(pages) == []
+
+
+def test_vision_values_not_in_noisy_ocr_are_capped_not_rejected(fake_llm):
+    calls = fake_llm([{"invoices": [llm_invoice()]}])
+    garbled = PageText(1, "ACME SUPP1IES LTD  INV0ICE N0: lNV-2O24-OO1  T0TAL USD 1,1l5.OO", 0.55)
+    (inv,) = extractor.extract_invoices_vision([(1, b"jpeg-bytes")], {1: garbled})
+    assert not isinstance(calls[0], str)  # image parts were sent, not OCR text
+    assert inv["source"] == "vision" and inv["ungrounded_fields"] == []
+    assert inv["confidence"]["total"] <= 0.6 and inv["total"] == 1115.0
+    assert inv["min_ocr_confidence"] == 0.55
+
+
+def test_vision_and_damaged_file_issues():
+    from app.validation import needs_review, validate_invoice
+    base = {"invoice_number": "A", "invoice_date": "2024-01-01", "supplier_name": "S", "customer_name": "C",
+            "subtotal": 1.0, "tax": 0.0, "total": 1.0, "currency": "USD", "confidence": {}, "line_items": []}
+    codes = {i["code"]: i["severity"] for i in validate_invoice({**base, "source": "vision", "min_ocr_confidence": 0.78})}
+    assert codes == {"READ_FROM_IMAGE": "info"}  # replaces the LOW_OCR_QUALITY warning
+    # very poor image: nothing could verify the values, so a person must
+    issues = validate_invoice({**base, "source": "vision", "min_ocr_confidence": 0.37})
+    assert {i["code"]: i["severity"] for i in issues} == {"READ_FROM_IMAGE": "error"}
+    assert needs_review(issues)
+    codes = {i["code"]: i["severity"] for i in validate_invoice({**base, "source_damaged": True})}
+    assert codes == {"SOURCE_FILE_DAMAGED": "error"}
+
+
+def test_gemini_client_created_once_under_concurrency(monkeypatch):
+    """Regression: parallel chunk threads each built a Client; the losers were GC'd and closed
+    the HTTP pool under live requests (SDK 3.x)."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from google import genai
+    from app.ai import llm
+    from app.config import settings
+
+    made = []
+
+    class SlowClient:
+        def __init__(self, **_):
+            time.sleep(0.05)  # widen the race window
+            made.append(self)
+    monkeypatch.setattr(genai, "Client", SlowClient)
+    monkeypatch.setattr(llm, "_client", None)
+    monkeypatch.setattr(settings, "gemini_api_key", "test")
+    start = threading.Barrier(8)
+
+    def get(_):
+        start.wait()
+        return llm.client()
+    with ThreadPoolExecutor(8) as ex:
+        got = set(map(id, ex.map(get, range(8))))
+    assert len(made) == 1 and len(got) == 1
+
+
+def _quota_error(delay: str):
+    from google.genai import errors
+    return errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                           "message": "You exceeded your current quota " + "x" * 1500,
+                                           "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo",
+                                                        "retryDelay": delay}]}})
+
+
+@pytest.mark.parametrize("delay,quota_exhausted", [("64712s", True), ("20s", False)])
+def test_daily_quota_fails_fast_with_short_message(monkeypatch, delay, quota_exhausted):
+    """A free-tier daily limit resets in hours: fail at once with a readable message instead of
+    retrying for minutes and storing a 1,500-character API dump. A per-minute limit is retried."""
+    from types import SimpleNamespace
+    from app.ai import llm
+    calls, sleeps = [], []
+
+    def gen(**_):
+        calls.append(1)
+        raise _quota_error(delay)
+    monkeypatch.setattr(llm, "client", lambda: SimpleNamespace(models=SimpleNamespace(generate_content=gen)))
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+    with pytest.raises(llm.LLMError) as ei:
+        llm.generate_json("x", {}, max_retries=3)
+    if quota_exhausted:
+        assert isinstance(ei.value, llm.QuotaExhausted) and len(calls) == 1 and not sleeps
+        assert "resets in about 18 h" in str(ei.value) and len(str(ei.value)) < 120
+    else:
+        assert not isinstance(ei.value, llm.QuotaExhausted) and len(calls) == 3
+        assert len(str(ei.value)) < 400

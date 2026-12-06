@@ -85,3 +85,65 @@ def test_lock_released_after_processing_even_on_failure(db_session):
     with pytest.raises(Exception):
         tasks.process_document(d.id)
     assert not is_locked(d.id)
+
+
+# ---------- embeddings: quota cooldown and backfill ----------
+
+@pytest.fixture
+def no_cooldown():
+    from app.ai import embeddings
+    r = embeddings._redis()
+    r.delete(embeddings.COOLDOWN_KEY)
+    yield
+    r.delete(embeddings.COOLDOWN_KEY)
+
+
+def test_quota_error_starts_shared_cooldown(monkeypatch, no_cooldown):
+    """An exhausted quota must cost later documents nothing, not a minute of backoff each."""
+    from types import SimpleNamespace
+    from google.genai import errors
+    from app.ai import embeddings
+    calls = []
+
+    def quota(**_):
+        calls.append(1)
+        raise errors.APIError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}})
+    monkeypatch.setattr(embeddings, "client", lambda: SimpleNamespace(models=SimpleNamespace(embed_content=quota)))
+    monkeypatch.setattr(embeddings.time, "sleep", lambda s: None)
+    with pytest.raises(embeddings.EmbeddingUnavailable):
+        embeddings.embed_texts(["a"])
+    assert len(calls) == 2 and embeddings.cooldown_active()  # one quick retry, then cooldown
+    with pytest.raises(embeddings.EmbeddingUnavailable):
+        embeddings.embed_texts(["b"])
+    assert len(calls) == 2  # no API call while cooling down
+
+
+def test_backfill_embeds_what_was_skipped(db_session, monkeypatch, no_cooldown):
+    from app.models import DocumentPage, Invoice
+    d = make_doc(db_session, "completed")
+    inv = Invoice(document_id=d.id, invoice_number="BF-1", total=10)
+    long_page = DocumentPage(document_id=d.id, page_no=1, method="text", text="word " * 30)
+    stub = DocumentPage(document_id=d.id, page_no=2, method="text", text="page 2 of 2")
+    sheet = DocumentPage(document_id=d.id, page_no=3, method="table", text="a b c " * 30)
+    db_session.add_all([inv, long_page, stub, sheet])
+    db_session.commit()
+    sent = []
+    monkeypatch.setattr(maintenance, "embed_texts", lambda texts: sent.extend(texts) or [[0.1] * 768] * len(texts))
+    assert maintenance.backfill_embeddings(db_session) == 2
+    for o in (inv, long_page, stub, sheet):
+        db_session.refresh(o)
+    assert inv.embedding is not None and long_page.embedding is not None
+    assert stub.embedding is None and sheet.embedding is None  # never embedded by design
+    assert maintenance.backfill_embeddings(db_session) == 0  # nothing left: no API call
+    assert len(sent) == 2
+
+
+def test_backfill_waits_during_cooldown(db_session, monkeypatch, no_cooldown):
+    from app.ai import embeddings
+    from app.models import Invoice
+    d = make_doc(db_session, "completed")
+    db_session.add(Invoice(document_id=d.id, invoice_number="BF-2"))
+    db_session.commit()
+    embeddings._start_cooldown()
+    monkeypatch.setattr(maintenance, "embed_texts", lambda t: pytest.fail("called during cooldown"))
+    assert maintenance.backfill_embeddings(db_session) == 0

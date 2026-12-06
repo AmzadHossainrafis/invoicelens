@@ -8,12 +8,43 @@ from .llm import LLMError, client
 DIM = 768
 BATCH = 100
 MAX_CHARS = 8000
+# After a quota error (429) all processes stop calling the embedding API for a while, so an
+# exhausted quota costs each document nothing instead of a minute of backoff. The key lives in
+# Redis because RQ runs every job in a fresh forked process. Missed embeddings are filled in
+# later by the maintenance loop (backfill_embeddings).
+COOLDOWN_KEY = "invoicelens:embed:cooldown"
+COOLDOWN_S = 300
+
+
+class EmbeddingUnavailable(LLMError):
+    pass
+
+
+def _redis():
+    from ..jobs import redis_conn
+    return redis_conn()
+
+
+def cooldown_active() -> bool:
+    try:
+        return bool(_redis().exists(COOLDOWN_KEY))
+    except Exception:  # noqa: BLE001  no Redis: behave as before
+        return False
+
+
+def _start_cooldown() -> None:
+    try:
+        _redis().set(COOLDOWN_KEY, "1", ex=COOLDOWN_S)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
     """task: RETRIEVAL_DOCUMENT when indexing, RETRIEVAL_QUERY for search queries."""
     from google.genai import errors, types
 
+    if cooldown_active():
+        raise EmbeddingUnavailable("Embedding quota exhausted; will retry later")
     cfg = types.EmbedContentConfig(task_type=task, output_dimensionality=DIM)
     out: list[list[float]] = []
     for i in range(0, len(texts), BATCH):
@@ -25,8 +56,15 @@ def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list
                 out += [e.values for e in r.embeddings]
                 break
             except errors.APIError as e:
-                if getattr(e, "code", None) in (429, 500, 503) and attempt < 4:
-                    time.sleep(min(60, 2 ** attempt * 4) + random.random())
+                code = getattr(e, "code", None)
+                if code == 429:
+                    if attempt == 0:  # a per-minute limit often clears in seconds: one quick retry
+                        time.sleep(3 + random.random())
+                        continue
+                    _start_cooldown()
+                    raise EmbeddingUnavailable("Embedding quota exhausted (429); will retry later") from e
+                if code in (500, 503) and attempt < 4:
+                    time.sleep(min(30, 2 ** attempt * 2) + random.random())
                     continue
                 raise LLMError(f"Embedding error: {e}") from e
     return out

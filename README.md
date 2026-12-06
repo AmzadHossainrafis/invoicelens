@@ -1,0 +1,137 @@
+# InvoiceLens
+
+AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos, TIFFs, Excel or CSV files. InvoiceLens extracts the invoice fields and line items with Google Gemini, checks every value with plain code, cross-checks documents against each other (PDF↔PDF, PDF↔Excel), and sends anything doubtful to a person for review. Everything is searchable by keyword and by meaning.
+
+[Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+
+## What it does
+
+| Requirement | How |
+|---|---|
+| **Formats:** PDF, JPG, PNG, TIFF, XLSX, XLS, CSV | The type is detected from file content (magic bytes), not just the extension. Multi-page PDFs and TIFFs, and multi-sheet workbooks, are supported. Files up to 50 MB. |
+| **Text extraction and OCR** | The PDF text layer is used where it exists. Otherwise Tesseract OCR runs after OpenCV clean-up (upscale, denoise, deskew, adaptive threshold), page by page. Low-quality scans are also read by Gemini vision. |
+| **AI field extraction** | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Gemini 2.5 Flash returns JSON against a fixed schema at temperature 0. Missing values stay `null`, and every value must be found in the source text (grounding), so invented values are flagged. |
+| **Validation** | Missing fields, invalid numbers and dates, subtotal + tax = total, quantity × price = amount, line items against the subtotal, tax rate sanity, duplicates, low confidence. Anything with an error sets **needs review**. |
+| **Cross-verification** | Invoices are matched by normalised number across all documents: duplicates, mismatching amounts (with both values shown) and verified matches. |
+| **REST API** | Upload (background processing), status, results, search, manual corrections and approval with history, reprocessing of one or all failed jobs, page images, stats. OpenAPI docs at `/docs`. |
+| **Storage** | PostgreSQL with pgvector: metadata, extracted text per page, results, line items, validation issues, errors and a full processing and correction history. |
+| **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
+| **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
+| **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and clean failure for corrupted or password-protected files. An embedding-quota cooldown with later backfill. |
+
+## Quick start
+
+Requirements: Docker with Compose, and a Gemini API key ([get one](https://aistudio.google.com/apikey)).
+
+```bash
+cp .env.example .env          # then set GEMINI_API_KEY (and change API_KEY)
+docker compose up -d --build
+```
+
+- App: <http://localhost:3000>
+- API docs: <http://localhost:8000/docs> (send `X-API-Key: <API_KEY>`)
+
+To scale workers: `docker compose up -d --scale worker=4`. To reset all data: `docker compose down -v`.
+
+Sample files: `backend/eval/dataset/` contains 43 generated documents covering every format, including broken ones. Regenerate with `docker compose run --rm api python eval/generate_dataset.py`.
+
+## Configuration (`.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | — | Required |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Extraction model |
+| `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Embeddings (768-d) |
+| `GEMINI_TIMEOUT_S` | `120` | Per-call timeout |
+| `GEMINI_THINKING_BUDGET` | `0` | Thinking tokens (0 = off; faster, no accuracy loss measured) |
+| `VISION_MODE` | `auto` | `auto`: send pages with OCR confidence < `VISION_OCR_THRESHOLD` to Gemini vision; `always`; `off` |
+| `VISION_OCR_THRESHOLD` | `0.90` | See above |
+| `MAX_UPLOAD_MB` | `50` | Upload limit per file |
+| `API_KEY` | `change-me` | Shared key clients send as `X-API-Key`. The web app adds it server-side. |
+| `POSTGRES_*`, `DATABASE_URL`, `REDIS_URL`, `UPLOAD_DIR` | see `.env.example` | Infrastructure |
+
+## API
+
+All endpoints except `/health` require `X-API-Key`. Full schemas are at `/docs`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /documents` | Upload one or more files (`multipart`, field `files`). Returns `202` with document ids. Processing runs in the background. |
+| `GET /documents` | List with status, type and filename filters |
+| `GET /documents/{id}` | Status, pages, invoices, issues, history |
+| `GET /documents/{id}/file` | Original file |
+| `GET /documents/{id}/pages/{n}/image` | Page rendered as PNG |
+| `POST /documents/{id}/reprocess` | Re-run one document (idempotent) |
+| `POST /documents/reprocess-failed` | Re-run every failed document |
+| `GET /invoices` | Filter by text, supplier, customer, currency, dates, totals, review/approved/corrected, issue code; sort; paginate |
+| `GET /invoices/{id}` | Invoice with line items, issues and correction history |
+| `PATCH /invoices/{id}` | Correct fields and line items, add a note, approve or revoke. Re-validates and re-runs cross-checks. |
+| `GET /search?q=&mode=keyword\|semantic\|hybrid` | Search invoices and page text |
+| `GET /stats`, `GET /health` | Dashboard counters, health |
+
+```bash
+KEY=change-me
+curl -H "X-API-Key: $KEY" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" localhost:8000/documents
+curl -H "X-API-Key: $KEY" localhost:8000/documents/<id>
+curl -H "X-API-Key: $KEY" "localhost:8000/invoices?needs_review=true"
+curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
+     -d '{"total": 1452.00, "note": "checked with supplier"}' localhost:8000/invoices/<id>
+curl -H "X-API-Key: $KEY" "localhost:8000/search?q=office%20furniture&mode=hybrid"
+```
+
+Document status: `queued → processing → extracting_fields → completed | needs_review | failed`.
+
+## Tests and evaluation
+
+```bash
+docker compose run --rm --no-deps api python -m pytest -q          # unit + API + recovery tests
+docker compose exec api python scripts/e2e_check.py                # live end-to-end (real Gemini)
+docker compose exec api sh -c "pip install -q --user xlwt && python scripts/edge_check.py"
+# evaluation on a fresh database:
+docker compose down -v && docker compose up -d
+docker compose run --rm --no-deps -e E2E_API=http://api:8000 -v $PWD/backend/eval:/app/eval api python eval/run_eval.py
+```
+
+See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright browser test, and [docs/EVALUATION.md](docs/EVALUATION.md) for the metrics.
+
+**Results** on 43 labelled synthetic documents / 53 invoices. Held-out set, generated with an unseen seed and evaluated once:
+
+| Field accuracy | Detection | Hallucinated values | Problem invoices flagged for review | False alarms | Median time/doc |
+|---|---|---|---|---|---|
+| 98.6% | 100% recall, 100% precision | 0 | 16/16 | 2 of 37 | 9.7 s |
+
+Every wrong value the system produced was flagged for review. All remaining errors are on deliberately degraded photos. See [the full report](docs/EVALUATION.md), including the baseline before the evaluation-driven fixes (94.3%).
+
+## Project layout
+
+```
+backend/
+  app/
+    api/            REST endpoints (documents, invoices, search)
+    extraction/     PDF text layer, OCR, spreadsheets, page rendering
+    ai/             Gemini client, extraction prompts, grounding, normalisation, embeddings
+    validation/     rules, cross-checks, re-validation
+    tasks.py        processing pipeline (RQ job)
+    maintenance.py  lost-job recovery, embedding backfill
+  tests/            pytest suites
+  scripts/          live end-to-end and edge-case checks
+  eval/             dataset generator, evaluation harness, results
+frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
+docs/               architecture, evaluation, testing, AI disclosure, walkthrough
+```
+
+## Security notes
+
+- **There is no user login.** A single shared API key protects the API. The browser never sees it: the Next.js server adds it to each proxied call, and only allow-listed API paths are forwarded.
+- All ports bind to `127.0.0.1`. Containers run as non-root users.
+- Uploads are checked for allowed extension, matching content, size and emptiness. Stored files get random names. Error messages never include server paths.
+- SQL goes through SQLAlchemy with bound parameters, and `LIKE` patterns are escaped.
+- Secrets live in `.env`, which is git-ignored.
+
+## Limitations
+
+- **Very poor photos are the weak spot.** In evaluation, Gemini vision read some digits wrong on photos with OCR confidence below 0.4. These invoices are always sent to review, but the values need a human.
+- **The evaluation data is synthetic.** It is varied and deliberately hard, but it is generated, not real supplier invoices. See [EVALUATION.md](docs/EVALUATION.md#limitations-of-this-evaluation).
+- **Free-tier quotas.** Gemini's free tier allows about 500 generation requests per day; one full evaluation run uses several dozen. When the daily quota runs out, documents fail within seconds with a clear message, and **Reprocess failed** re-runs them after the reset. When the embedding quota runs out, semantic search pauses and documents are embedded automatically later, while extraction continues.
+- **Not production-hardened.** There are no user accounts or roles, files are stored on a local volume rather than object storage, there is no virus scanning, and startup DDL is used instead of migrations.
+- Handwritten invoices and languages other than English with non-Latin scripts were not evaluated.

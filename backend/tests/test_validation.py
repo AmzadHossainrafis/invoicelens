@@ -38,6 +38,17 @@ def test_rounding_within_tolerance_is_ok():
     assert "TOTAL_MISMATCH" not in codes(make(total=115.01))
 
 
+def test_large_invoice_small_keying_error_is_caught():
+    # regression: a 0.05% relative tolerance used to accept this 15.00 difference
+    inv = make(subtotal=50170.53, tax=7526.58, total=57712.11, line_items=[])
+    assert "TOTAL_MISMATCH" in codes(inv)
+
+
+def test_many_rounded_lines_tolerated():
+    items = [{"description": "x", "quantity": 3, "unit_price": 0.33, "amount": 0.99}] * 10
+    assert "LINE_ITEMS_SUBTOTAL_MISMATCH" not in codes(make(subtotal=9.95, tax=0, total=9.95, line_items=items))
+
+
 def test_line_items_dont_match_subtotal():
     inv = make(line_items=[{"description": "A", "quantity": 1, "unit_price": 80, "amount": 80}])
     assert "LINE_ITEMS_SUBTOTAL_MISMATCH" in codes(inv)

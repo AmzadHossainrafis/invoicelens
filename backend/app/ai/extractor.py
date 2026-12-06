@@ -63,13 +63,7 @@ INVOICE_SCHEMA = {
     "required": ["invoices"],
 }
 
-PROMPT = """You are a meticulous financial document extraction engine.
-
-The text below comes from a business document (digital text or OCR, possibly noisy).
-Pages are marked with "=== PAGE n ===". The text may contain zero, one, or many invoices or
-receipts; a single invoice can span several pages.
-
-For EVERY invoice/receipt found, return:
+_TASK = """For EVERY invoice/receipt found, return:
 - page_start / page_end: the pages it occupies
 - invoice_number, invoice_date (format YYYY-MM-DD), supplier_name (the seller / issuer),
   customer_name (the buyer / bill-to), subtotal (before tax), tax (total tax amount),
@@ -78,7 +72,7 @@ For EVERY invoice/receipt found, return:
 - confidence: for each field a number 0..1 for how sure you are it is correct
 
 STRICT RULES:
-1. NEVER invent, guess or calculate a value that is not printed in the text. If a field is not
+1. NEVER invent, guess or calculate a value that is not printed in the document. If a field is not
    clearly present, return null and confidence 0. Do NOT compute a missing total or tax.
 2. Copy the invoice number exactly as printed.
 3. Amounts are plain numbers without symbols or thousands separators (1,250.00 -> 1250.00;
@@ -86,11 +80,21 @@ STRICT RULES:
 4. Infer currency only from an explicit symbol or code ($ alone -> USD, € -> EUR, £ -> GBP,
    ৳ -> BDT). If ambiguous, return null.
 5. If dates are ambiguous (e.g. 03/04/2024) use the document's locale clues; if none, lower confidence.
-6. Lower the confidence when OCR text is garbled.
-7. If the text contains no invoice or receipt, return {{"invoices": []}}.
+6. The invoice date is the issue date: never use a due date, delivery date or PO date instead.
+7. Lower the confidence when the document is hard to read.
+8. If the document contains no invoice or receipt, return {"invoices": []}."""
 
-DOCUMENT TEXT:
-{text}"""
+PROMPT = ("You are a meticulous financial document extraction engine.\n\n"
+          "The text below comes from a business document (digital text or OCR, possibly noisy).\n"
+          'Pages are marked with "=== PAGE n ===". The text may contain zero, one, or many invoices or\n'
+          "receipts; a single invoice can span several pages.\n\n"
+          + _TASK.replace("{", "{{").replace("}", "}}") + "\n\nDOCUMENT TEXT:\n{text}")
+
+VISION_PROMPT = ("You are a meticulous financial document extraction engine.\n\n"
+                 "The images above are pages of a business document: scans or phone photos, possibly\n"
+                 'skewed, blurred or badly lit. Each image follows its label "=== PAGE n ===". They may\n'
+                 "contain zero, one, or many invoices or receipts; one invoice can span several pages.\n"
+                 "Read the values directly from the images.\n\n" + _TASK)
 
 
 @dataclass
@@ -203,6 +207,49 @@ def ground(inv: dict, text: str) -> dict:
         inv["confidence"][f] = min(inv["confidence"].get(f, 0), 0.3)
     inv["ungrounded_fields"] = ungrounded
     return inv
+
+
+VISION_PAGES_PER_CALL = 4
+
+
+def _extract_vision_chunk(chunk: list[tuple[int, bytes]]) -> list[dict]:
+    from google.genai import types
+    parts = []
+    for page_no, jpeg in chunk:
+        parts += [f"=== PAGE {page_no} ===", types.Part.from_bytes(data=jpeg, mime_type="image/jpeg")]
+    first, last = chunk[0][0], chunk[-1][0]
+    result = generate_json(parts + [VISION_PROMPT], INVOICE_SCHEMA)
+    out = []
+    for inv in result.get("invoices", []):
+        inv["page_start"] = min(max(inv.get("page_start") or first, first), last)
+        inv["page_end"] = min(max(inv.get("page_end") or inv["page_start"], inv["page_start"]), last)
+        out.append(inv)
+    return out
+
+
+def extract_invoices_vision(images: list[tuple[int, bytes]], ocr: dict[int, PageText]) -> list[dict]:
+    """Gemini reads page images directly (for scans whose OCR text is unreliable).
+
+    The OCR text is too noisy to be a hard grounding reference here: a value missing from it
+    is more often an OCR misread than a hallucination. So ungrounded values only get their
+    confidence capped (-> LOW_CONFIDENCE warning) instead of a NOT_FOUND_IN_SOURCE error."""
+    chunks = [images[i:i + VISION_PAGES_PER_CALL] for i in range(0, len(images), VISION_PAGES_PER_CALL)]
+    with ThreadPoolExecutor(max_workers=settings.llm_concurrency) as pool:
+        per_chunk = list(pool.map(_extract_vision_chunk, chunks))
+    out = []
+    for inv in merge_across_chunks(per_chunk):
+        span = [ocr[n] for n in range(inv["page_start"], inv["page_end"] + 1) if n in ocr]
+        text = "\n".join(p.text for p in span)
+        for f in FIELDS:
+            if not is_grounded(f, inv.get(f), text):
+                inv["confidence"][f] = min(inv["confidence"].get(f, 0), 0.6)
+        inv["ungrounded_fields"] = []
+        inv = normalize_invoice(inv)
+        confs = [p.ocr_confidence for p in span if p.ocr_confidence is not None]
+        inv["min_ocr_confidence"] = min(confs) if confs else None
+        inv["source"] = "vision"
+        out.append(inv)
+    return out
 
 
 def extract_invoices(pages: list[PageText]) -> list[dict]:

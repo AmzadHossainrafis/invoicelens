@@ -120,3 +120,34 @@ def test_corrupted_files_raise_clean_error(tmp_path, name, content):
     p.write_bytes(content)
     with pytest.raises(ExtractionError):
         list(extract(p))
+
+
+def test_damaged_pdf_is_repaired_and_marked(tmp_path, digital_pdf):
+    """A download cut off before the cross-reference table: MuPDF rebuilds it, we flag it."""
+    data = digital_pdf.read_bytes()
+    p = tmp_path / "cut.pdf"
+    p.write_bytes(data[: data.rfind(b"xref")])
+    pages = list(extract(p))
+    assert len(pages) == 3 and all(pg.label == "REPAIRED" for pg in pages)
+    assert "INV-1001" in pages[0].text  # content still recovered
+
+
+def test_intact_pdf_not_marked(digital_pdf):
+    assert all(pg.label is None for pg in extract(digital_pdf))
+
+
+def test_two_column_header_keeps_words_apart(tmp_path):
+    """Regression: a right-column line slightly above a left-column line was glued onto it
+    ("2024-70163VAT Reg: ..."), and the model returned that as the invoice number."""
+    p = tmp_path / "cols.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 90), "VAT Reg: 272717830", fontsize=8.5)
+    page.insert_text((420, 85), "Invoice #", fontsize=10)
+    page.insert_text((507, 85), "2024-70163", fontsize=10)
+    page.insert_text((40, 140), "Widget   2 x 50.00   100.00 " * 2, fontsize=10)
+    doc.save(p)
+    (pg,) = list(extract(p))
+    assert "2024-70163VAT" not in pg.text
+    line = next(ln for ln in pg.text.splitlines() if "2024-70163" in ln)
+    assert line.index("VAT Reg") < line.index("Invoice #") < line.index("2024-70163")

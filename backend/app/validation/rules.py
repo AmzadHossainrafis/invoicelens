@@ -18,9 +18,13 @@ def _issue(code, field, severity, message):
     return {"code": code, "field": field, "severity": severity, "message": message}
 
 
-def _close(a: float, b: float, tol: float | None = None) -> bool:
+def _close(a: float, b: float, tol: float | None = None, terms: int = 1) -> bool:
+    """Equal up to rounding: a few cents, growing with the number of rounded terms summed.
+
+    Deliberately absolute, not a percentage: a relative tolerance hides real keying
+    errors on large invoices (0.05% of 57,697 would accept a 28.85 difference)."""
     tol = settings.amount_tolerance if tol is None else tol
-    return abs(a - b) <= max(tol, abs(b) * 0.0005)  # 2 cents or 0.05% for rounding
+    return abs(a - b) <= tol * max(1, terms) + 1e-9
 
 
 def _fmt(v: float) -> str:
@@ -85,10 +89,10 @@ def check_math(inv: dict) -> list[dict]:
     amounts = [it["amount"] for it in items if it.get("amount") is not None]
     if amounts and len(amounts) == len(items):
         s = sum(amounts)
-        if sub is not None and not _close(s, sub):
+        if sub is not None and not _close(s, sub, terms=len(amounts)):
             out.append(_issue("LINE_ITEMS_SUBTOTAL_MISMATCH", "subtotal", "error",
                               f"Line items add up to {_fmt(s)}, but subtotal is {_fmt(sub)}"))
-        elif sub is None and total is not None and tax is None and not _close(s, total):
+        elif sub is None and total is not None and tax is None and not _close(s, total, terms=len(amounts)):
             out.append(_issue("LINE_ITEMS_TOTAL_MISMATCH", "total", "error",
                               f"Line items add up to {_fmt(s)}, but total is {_fmt(total)}"))
     if None not in (sub, tax, total) and not _close(sub + tax, total):
@@ -96,6 +100,9 @@ def check_math(inv: dict) -> list[dict]:
                           f"Subtotal {_fmt(sub)} + tax {_fmt(tax)} = {_fmt(sub + tax)}, "
                           f"but total is {_fmt(total)}"))
     return out
+
+
+POOR_OCR = 0.6  # below this a scan is "poor quality"
 
 
 def check_confidence(inv: dict) -> list[dict]:
@@ -111,8 +118,22 @@ def check_confidence(inv: dict) -> list[dict]:
             out.append(_issue("LOW_CONFIDENCE", f, "warning",
                               f"Low confidence ({c:.0%}) for {f.replace('_', ' ')}"))
     ocr = inv.get("min_ocr_confidence")
-    if ocr is not None and ocr < 0.6:
+    if inv.get("source") == "vision":
+        if ocr is not None and ocr < POOR_OCR:
+            # Too poor for the OCR text to back up anything the model read: nothing has verified
+            # these values, so a person must (seen in evaluation: wrong digits, confidently returned).
+            out.append(_issue("READ_FROM_IMAGE", None, "error",
+                              f"Very poor image (OCR confidence {ocr:.0%}): values were read from the picture "
+                              "and could not be checked against any text; verify them against the original"))
+        else:
+            out.append(_issue("READ_FROM_IMAGE", None, "info",
+                              "Values were read directly from the page image because OCR quality was low"
+                              + (f" ({ocr:.0%})" if ocr is not None else "") + "; check them against the original"))
+    elif ocr is not None and ocr < POOR_OCR:
         out.append(_issue("LOW_OCR_QUALITY", None, "warning", f"Poor scan quality (OCR confidence {ocr:.0%})"))
+    if inv.get("source_damaged"):
+        out.append(_issue("SOURCE_FILE_DAMAGED", None, "error",
+                          "The file was damaged and had to be repaired; content may be missing or wrong"))
     return out
 
 

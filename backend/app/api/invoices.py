@@ -189,8 +189,8 @@ def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Dep
     if changes:
         try:  # keep semantic search in sync; failure is non-fatal
             inv.embedding = embed_texts([invoice_summary(inv)])[0]
-            session.commit()
-        except Exception:
-            session.rollback()
+        except Exception:  # noqa: BLE001  drop the stale vector; the maintenance backfill redoes it
+            inv.embedding = None
+        session.commit()
     session.refresh(inv)
     return {**invoice_out(inv), "changes": changes}

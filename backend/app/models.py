@@ -78,7 +78,7 @@ class Invoice(Base):
     page_end: Mapped[int | None] = mapped_column(Integer)
     invoice_number: Mapped[str | None] = mapped_column(String(128))
     invoice_number_norm: Mapped[str | None] = mapped_column(String(128), index=True)  # for matching
-    source: Mapped[str] = mapped_column(String(16), default="llm")  # llm / spreadsheet
+    source: Mapped[str] = mapped_column(String(16), default="llm")  # llm / spreadsheet / vision
     invoice_date: Mapped[str | None] = mapped_column(String(32))  # ISO date
     supplier_name: Mapped[str | None] = mapped_column(String(512), index=True)
     customer_name: Mapped[str | None] = mapped_column(String(512), index=True)

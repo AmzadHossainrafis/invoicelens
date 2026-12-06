@@ -22,6 +22,8 @@ KEY = {"X-API-Key": settings.api_key}
 
 def fake_generate_json(prompt, schema, **_):
     """Reads our simple test invoices with regexes, like a (perfect) LLM would."""
+    if not isinstance(prompt, str):  # vision request (image parts): nothing to read in test images
+        return {"invoices": []}
     invoices = []
     for page_no, body in re.findall(r"=== PAGE (\d+) ===\n(.*?)(?=\n\n=== PAGE|\Z)", prompt, re.S):
         m = lambda p: (re.search(p, body) or [None, None])[1]  # noqa: E731

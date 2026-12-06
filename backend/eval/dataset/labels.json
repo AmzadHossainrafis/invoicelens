@@ -1,0 +1,2409 @@
+{
+ "seed": 20241205,
+ "documents": [
+  {
+   "file": "digital_00.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "19857",
+     "invoice_date": "2024-04-21",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": "Globex Corporation",
+     "subtotal": 1788.21,
+     "tax": 89.41,
+     "currency": "USD",
+     "total": 1877.62,
+     "line_items": [
+      {
+       "description": "Design hours",
+       "quantity": 1,
+       "unit_price": 727.76,
+       "amount": 727.76
+      },
+      {
+       "description": "Design hours",
+       "quantity": 20,
+       "unit_price": 32.43,
+       "amount": 648.6
+      },
+      {
+       "description": "Brochure tri-fold (1000)",
+       "quantity": 5,
+       "unit_price": 82.37,
+       "amount": 411.85
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "DUPLICATE_INVOICE",
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "clean"
+  },
+  {
+   "file": "digital_01.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-95169",
+     "invoice_date": "2024-12-23",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Acme Holdings plc",
+     "subtotal": 34389.2,
+     "tax": 1719.46,
+     "currency": "EUR",
+     "total": 36108.66,
+     "line_items": [
+      {
+       "description": "LED panel 60x60",
+       "quantity": 50,
+       "unit_price": 632.62,
+       "amount": 31631.0
+      },
+      {
+       "description": "Copper cable 2.5mm (100m)",
+       "quantity": 5,
+       "unit_price": 325.39,
+       "amount": 1626.95
+      },
+      {
+       "description": "Circuit breaker 32A",
+       "quantity": 3,
+       "unit_price": 280.25,
+       "amount": 840.75
+      },
+      {
+       "description": "Junction box IP65",
+       "quantity": 5,
+       "unit_price": 58.1,
+       "amount": 290.5
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "clean"
+  },
+  {
+   "file": "digital_02.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-39187",
+     "invoice_date": "2025-02-25",
+     "supplier_name": "Greenleaf Cleaning Services",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 4460.79,
+     "tax": 223.04,
+     "currency": "BDT",
+     "total": 4683.83,
+     "line_items": [
+      {
+       "description": "Office cleaning (monthly)",
+       "quantity": 2,
+       "unit_price": 815.34,
+       "amount": 1630.68
+      },
+      {
+       "description": "Office cleaning (monthly)",
+       "quantity": 3,
+       "unit_price": 22.51,
+       "amount": 67.53
+      },
+      {
+       "description": "Window cleaning",
+       "quantity": 12,
+       "unit_price": 38.49,
+       "amount": 461.88
+      },
+      {
+       "description": "Waste removal",
+       "quantity": 5,
+       "unit_price": 460.14,
+       "amount": 2300.7
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": "clean"
+  },
+  {
+   "file": "digital_03.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/67444",
+     "invoice_date": "2024-09-23",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": null,
+     "subtotal": 356.03,
+     "tax": 71.21,
+     "currency": "GBP",
+     "total": 427.24,
+     "line_items": [
+      {
+       "description": "Brochure tri-fold (1000)",
+       "quantity": 1,
+       "unit_price": 356.03,
+       "amount": 356.03
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": "{'missing': ('customer',)}"
+  },
+  {
+   "file": "digital_04.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-21022",
+     "invoice_date": "2025-02-09",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Soylent Foods Ltd",
+     "subtotal": null,
+     "tax": null,
+     "currency": "EUR",
+     "total": 2598.39,
+     "line_items": [
+      {
+       "description": "MS angle bar 50x50",
+       "quantity": 1,
+       "unit_price": 38.78,
+       "amount": 38.78
+      },
+      {
+       "description": "Welding service (hours)",
+       "quantity": 3,
+       "unit_price": 738.44,
+       "amount": 2215.32
+      },
+      {
+       "description": "Steel plate 6mm",
+       "quantity": 2,
+       "unit_price": 35.02,
+       "amount": 70.04
+      },
+      {
+       "description": "MS angle bar 50x50",
+       "quantity": 5,
+       "unit_price": 54.85,
+       "amount": 274.25
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "{'missing': ('tax',)}"
+  },
+  {
+   "file": "digital_05.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-21066",
+     "invoice_date": "2025-06-12",
+     "supplier_name": "Greenleaf Cleaning Services",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 6548.45,
+     "tax": 1309.69,
+     "currency": "BDT",
+     "total": 7958.14,
+     "line_items": [
+      {
+       "description": "Carpet shampoo",
+       "quantity": 5,
+       "unit_price": 695.55,
+       "amount": 3477.75
+      },
+      {
+       "description": "Carpet shampoo",
+       "quantity": 3,
+       "unit_price": 411.61,
+       "amount": 1234.83
+      },
+      {
+       "description": "Carpet shampoo",
+       "quantity": 50,
+       "unit_price": 26.38,
+       "amount": 1319.0
+      },
+      {
+       "description": "Waste removal",
+       "quantity": 1,
+       "unit_price": 516.87,
+       "amount": 516.87
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "TOTAL_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "{'error': 'total'}"
+  },
+  {
+   "file": "digital_06.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-70163",
+     "invoice_date": "2024-10-19",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 10541.74,
+     "tax": 1581.26,
+     "currency": "USD",
+     "total": 12123.0,
+     "line_items": [
+      {
+       "description": "Circuit breaker 32A",
+       "quantity": 50,
+       "unit_price": 44.84,
+       "amount": 2242.0
+      },
+      {
+       "description": "LED panel 60x60",
+       "quantity": 20,
+       "unit_price": 270.53,
+       "amount": 5410.6
+      },
+      {
+       "description": "Junction box IP65",
+       "quantity": 2,
+       "unit_price": 8.71,
+       "amount": 17.42
+      },
+      {
+       "description": "Junction box IP65",
+       "quantity": 10,
+       "unit_price": 29.04,
+       "amount": 290.4
+      },
+      {
+       "description": "LED panel 60x60",
+       "quantity": 3,
+       "unit_price": 860.44,
+       "amount": 2593.82
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "LINE_ITEM_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "{'error': 'line'}"
+  },
+  {
+   "file": "digital_07.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-95173",
+     "invoice_date": "2024-03-01",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 14001.74,
+     "tax": 2800.35,
+     "currency": "EUR",
+     "total": 16802.09,
+     "line_items": [
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 12,
+       "unit_price": 835.22,
+       "amount": 10022.64
+      },
+      {
+       "description": "USB-C dock",
+       "quantity": 5,
+       "unit_price": 10.91,
+       "amount": 54.55
+      },
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 10,
+       "unit_price": 46.83,
+       "amount": 468.3
+      },
+      {
+       "description": "Setup & configuration",
+       "quantity": 5,
+       "unit_price": 3.23,
+       "amount": 16.15
+      },
+      {
+       "description": "USB-C dock",
+       "quantity": 5,
+       "unit_price": 688.02,
+       "amount": 3440.1
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "{'currency': 'EUR'}"
+  },
+  {
+   "file": "digital_08.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-63852",
+     "invoice_date": "2024-01-31",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Wayne Enterprises",
+     "subtotal": 13858.65,
+     "tax": 1039.4,
+     "currency": "BDT",
+     "total": 14898.05,
+     "line_items": [
+      {
+       "description": "Premium support",
+       "quantity": 10,
+       "unit_price": 841.66,
+       "amount": 8416.6
+      },
+      {
+       "description": "Implementation services (hours)",
+       "quantity": 5,
+       "unit_price": 496.36,
+       "amount": 2481.8
+      },
+      {
+       "description": "Training workshop",
+       "quantity": 50,
+       "unit_price": 34.98,
+       "amount": 1749.0
+      },
+      {
+       "description": "Implementation services (hours)",
+       "quantity": 5,
+       "unit_price": 242.25,
+       "amount": 1211.25
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": "{'currency': 'BDT'}"
+  },
+  {
+   "file": "digital_09.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/37564",
+     "invoice_date": null,
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Wayne Enterprises",
+     "subtotal": 6236.86,
+     "tax": 467.76,
+     "currency": "GBP",
+     "total": 6704.62,
+     "line_items": [
+      {
+       "description": "Annual licence - Pro plan",
+       "quantity": 5,
+       "unit_price": 51.11,
+       "amount": 255.55
+      },
+      {
+       "description": "Training workshop",
+       "quantity": 10,
+       "unit_price": 42.64,
+       "amount": 426.4
+      },
+      {
+       "description": "Implementation services (hours)",
+       "quantity": 10,
+       "unit_price": 20.61,
+       "amount": 206.1
+      },
+      {
+       "description": "Annual licence - Pro plan",
+       "quantity": 3,
+       "unit_price": 108.84,
+       "amount": 326.52
+      },
+      {
+       "description": "Implementation services (hours)",
+       "quantity": 1,
+       "unit_price": 406.49,
+       "amount": 406.49
+      },
+      {
+       "description": "Training workshop",
+       "quantity": 10,
+       "unit_price": 461.58,
+       "amount": 4615.8
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "MISSING_FIELD"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "{'missing': ('date',)}"
+  },
+  {
+   "file": "digital_10.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-96895",
+     "invoice_date": "2024-09-05",
+     "supplier_name": "Northwind Traders Ltd",
+     "customer_name": "Globex Corporation",
+     "subtotal": 45811.49,
+     "tax": 3435.86,
+     "currency": "USD",
+     "total": 49247.35,
+     "line_items": [
+      {
+       "description": "Monitor arms",
+       "quantity": 50,
+       "unit_price": 606.41,
+       "amount": 30320.5
+      },
+      {
+       "description": "Office chairs",
+       "quantity": 1,
+       "unit_price": 303.16,
+       "amount": 303.16
+      },
+      {
+       "description": "Desk lamps",
+       "quantity": 20,
+       "unit_price": 458.92,
+       "amount": 9178.4
+      },
+      {
+       "description": "Office chairs",
+       "quantity": 1,
+       "unit_price": 38.81,
+       "amount": 38.81
+      },
+      {
+       "description": "Office chairs",
+       "quantity": 10,
+       "unit_price": 532.07,
+       "amount": 5320.7
+      },
+      {
+       "description": "Monitor arms",
+       "quantity": 2,
+       "unit_price": 54.16,
+       "amount": 108.32
+      },
+      {
+       "description": "Monitor arms",
+       "quantity": 12,
+       "unit_price": 38.92,
+       "amount": 467.04
+      },
+      {
+       "description": "Monitor arms",
+       "quantity": 2,
+       "unit_price": 37.28,
+       "amount": 74.56
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "{'n_items': 8}"
+  },
+  {
+   "file": "digital_11.pdf",
+   "category": "digital_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-86575",
+     "invoice_date": "2025-04-18",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 10257.16,
+     "tax": 1538.57,
+     "currency": "GBP",
+     "total": 11795.73,
+     "line_items": [
+      {
+       "description": "Circuit breaker 32A",
+       "quantity": 12,
+       "unit_price": 30.01,
+       "amount": 360.12
+      },
+      {
+       "description": "Copper cable 2.5mm (100m)",
+       "quantity": 20,
+       "unit_price": 448.59,
+       "amount": 8971.8
+      },
+      {
+       "description": "Copper cable 2.5mm (100m)",
+       "quantity": 12,
+       "unit_price": 36.22,
+       "amount": 434.64
+      },
+      {
+       "description": "LED panel 60x60",
+       "quantity": 20,
+       "unit_price": 24.53,
+       "amount": 490.6
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "{'currency': 'GBP'}"
+  },
+  {
+   "file": "receipt_00.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/67577",
+     "invoice_date": "2025-05-04",
+     "supplier_name": "Northwind Traders Ltd",
+     "customer_name": null,
+     "subtotal": 2491.57,
+     "tax": 249.16,
+     "currency": "USD",
+     "total": 2740.73,
+     "line_items": [
+      {
+       "description": "Filing cabinets",
+       "quantity": 20,
+       "unit_price": 9.92,
+       "amount": 198.4
+      },
+      {
+       "description": "Monitor arms",
+       "quantity": 3,
+       "unit_price": 764.39,
+       "amount": 2293.17
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "receipt_01.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-12781",
+     "invoice_date": "2025-07-26",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": null,
+     "subtotal": 25347.17,
+     "tax": 1267.36,
+     "currency": "USD",
+     "total": 26614.53,
+     "line_items": [
+      {
+       "description": "Premium support",
+       "quantity": 12,
+       "unit_price": 7.3,
+       "amount": 87.6
+      },
+      {
+       "description": "Training workshop",
+       "quantity": 1,
+       "unit_price": 120.57,
+       "amount": 120.57
+      },
+      {
+       "description": "Implementation services (hours)",
+       "quantity": 20,
+       "unit_price": 453.08,
+       "amount": 9061.6
+      },
+      {
+       "description": "Premium support",
+       "quantity": 20,
+       "unit_price": 803.87,
+       "amount": 16077.4
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "receipt_02.pdf",
+   "category": "receipt_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "78070",
+     "invoice_date": "2024-10-17",
+     "supplier_name": "Northwind Traders Ltd",
+     "customer_name": null,
+     "subtotal": 55432.3,
+     "tax": 8314.84,
+     "currency": "USD",
+     "total": 63747.14,
+     "line_items": [
+      {
+       "description": "Office chairs",
+       "quantity": 10,
+       "unit_price": 9.32,
+       "amount": 93.2
+      },
+      {
+       "description": "Desk lamps",
+       "quantity": 2,
+       "unit_price": 45.75,
+       "amount": 91.5
+      },
+      {
+       "description": "Desk lamps",
+       "quantity": 50,
+       "unit_price": 744.48,
+       "amount": 37224.0
+      },
+      {
+       "description": "Filing cabinets",
+       "quantity": 20,
+       "unit_price": 593.66,
+       "amount": 11873.2
+      },
+      {
+       "description": "Filing cabinets",
+       "quantity": 10,
+       "unit_price": 615.04,
+       "amount": 6150.4
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "batch_00.pdf",
+   "category": "multi_invoice_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/39372",
+     "invoice_date": "2024-09-10",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": "Acme Holdings plc",
+     "subtotal": 11103.19,
+     "tax": 2220.64,
+     "currency": "USD",
+     "total": 13323.83,
+     "line_items": [
+      {
+       "description": "Business cards (500)",
+       "quantity": 2,
+       "unit_price": 538.42,
+       "amount": 1076.84
+      },
+      {
+       "description": "Design hours",
+       "quantity": 3,
+       "unit_price": 435.32,
+       "amount": 1305.96
+      },
+      {
+       "description": "Roll-up banner",
+       "quantity": 1,
+       "unit_price": 37.91,
+       "amount": 37.91
+      },
+      {
+       "description": "Design hours",
+       "quantity": 3,
+       "unit_price": 473.6,
+       "amount": 1420.8
+      },
+      {
+       "description": "Brochure tri-fold (1000)",
+       "quantity": 12,
+       "unit_price": 605.14,
+       "amount": 7261.68
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "SI/63207",
+     "invoice_date": "2024-06-04",
+     "supplier_name": "Harbourview Catering Co.",
+     "customer_name": "Tyrell Manufacturing",
+     "subtotal": 9149.0,
+     "tax": 686.17,
+     "currency": "BDT",
+     "total": 9835.17,
+     "line_items": [
+      {
+       "description": "Event staff (hours)",
+       "quantity": 10,
+       "unit_price": 298.92,
+       "amount": 2989.2
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 2,
+       "unit_price": 3.07,
+       "amount": 6.14
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 2,
+       "unit_price": 39.35,
+       "amount": 78.7
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 20,
+       "unit_price": 19.21,
+       "amount": 384.2
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 12,
+       "unit_price": 474.23,
+       "amount": 5690.76
+      }
+     ],
+     "page": 2,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "54180",
+     "invoice_date": "2025-06-18",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Wayne Enterprises",
+     "subtotal": 4360.28,
+     "tax": 872.06,
+     "currency": "EUR",
+     "total": 5232.34,
+     "line_items": [
+      {
+       "description": "Junction box IP65",
+       "quantity": 10,
+       "unit_price": 244.53,
+       "amount": 2445.3
+      },
+      {
+       "description": "Junction box IP65",
+       "quantity": 12,
+       "unit_price": 94.93,
+       "amount": 1139.16
+      },
+      {
+       "description": "LED panel 60x60",
+       "quantity": 1,
+       "unit_price": 727.49,
+       "amount": 727.49
+      },
+      {
+       "description": "LED panel 60x60",
+       "quantity": 1,
+       "unit_price": 48.33,
+       "amount": 48.33
+      }
+     ],
+     "page": 3,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "batch_01.pdf",
+   "category": "multi_invoice_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-20668",
+     "invoice_date": "2025-01-13",
+     "supplier_name": "Northwind Traders Ltd",
+     "customer_name": "Wayne Enterprises",
+     "subtotal": 13308.31,
+     "tax": 1996.25,
+     "currency": "EUR",
+     "total": 15304.56,
+     "line_items": [
+      {
+       "description": "Desk lamps",
+       "quantity": 12,
+       "unit_price": 248.56,
+       "amount": 2982.72
+      },
+      {
+       "description": "Monitor arms",
+       "quantity": 5,
+       "unit_price": 272.71,
+       "amount": 1363.55
+      },
+      {
+       "description": "Filing cabinets",
+       "quantity": 20,
+       "unit_price": 407.95,
+       "amount": 8159.0
+      },
+      {
+       "description": "Desk lamps",
+       "quantity": 1,
+       "unit_price": 546.0,
+       "amount": 546.0
+      },
+      {
+       "description": "Office chairs",
+       "quantity": 12,
+       "unit_price": 21.42,
+       "amount": 257.04
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "2024-88945",
+     "invoice_date": "2024-04-17",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Initech Ltd",
+     "subtotal": 28588.05,
+     "tax": 4288.21,
+     "currency": "USD",
+     "total": 32876.26,
+     "line_items": [
+      {
+       "description": "Network switch 24-port",
+       "quantity": 50,
+       "unit_price": 551.21,
+       "amount": 27560.5
+      },
+      {
+       "description": "USB-C dock",
+       "quantity": 5,
+       "unit_price": 141.4,
+       "amount": 707.0
+      },
+      {
+       "description": "Network switch 24-port",
+       "quantity": 5,
+       "unit_price": 31.41,
+       "amount": 157.05
+      },
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 3,
+       "unit_price": 54.5,
+       "amount": 163.5
+      }
+     ],
+     "page": 3,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "2024-74025",
+     "invoice_date": "2025-08-03",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Umbrella Health Partners",
+     "subtotal": 35537.16,
+     "tax": 1776.86,
+     "currency": "BDT",
+     "total": 37314.02,
+     "line_items": [
+      {
+       "description": "USB-C dock",
+       "quantity": 50,
+       "unit_price": 497.57,
+       "amount": 24878.5
+      },
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 1,
+       "unit_price": 474.32,
+       "amount": 474.32
+      },
+      {
+       "description": "Setup & configuration",
+       "quantity": 10,
+       "unit_price": 585.47,
+       "amount": 5854.7
+      },
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 2,
+       "unit_price": 510.02,
+       "amount": 1020.04
+      },
+      {
+       "description": "Setup & configuration",
+       "quantity": 5,
+       "unit_price": 488.48,
+       "amount": 2442.4
+      },
+      {
+       "description": "Network switch 24-port",
+       "quantity": 20,
+       "unit_price": 43.36,
+       "amount": 867.2
+      }
+     ],
+     "page": 4,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "long_invoice.pdf",
+   "category": "multi_page_invoice",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/47536",
+     "invoice_date": "2025-02-24",
+     "supplier_name": "Harbourview Catering Co.",
+     "customer_name": "Globex Corporation",
+     "subtotal": 140145.93,
+     "tax": 28029.19,
+     "currency": "GBP",
+     "total": 168175.12,
+     "line_items": [
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 2,
+       "unit_price": 49.71,
+       "amount": 99.42
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 20,
+       "unit_price": 128.58,
+       "amount": 2571.6
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 1,
+       "unit_price": 634.04,
+       "amount": 634.04
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 10,
+       "unit_price": 840.35,
+       "amount": 8403.5
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 3,
+       "unit_price": 100.67,
+       "amount": 302.01
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 3,
+       "unit_price": 703.78,
+       "amount": 2111.34
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 12,
+       "unit_price": 12.49,
+       "amount": 149.88
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 20,
+       "unit_price": 72.31,
+       "amount": 1446.2
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 2,
+       "unit_price": 507.4,
+       "amount": 1014.8
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 5,
+       "unit_price": 64.14,
+       "amount": 320.7
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 3,
+       "unit_price": 54.72,
+       "amount": 164.16
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 255.38,
+       "amount": 255.38
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 50,
+       "unit_price": 77.04,
+       "amount": 3852.0
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 50,
+       "unit_price": 58.2,
+       "amount": 2910.0
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 5,
+       "unit_price": 27.84,
+       "amount": 139.2
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 12,
+       "unit_price": 366.28,
+       "amount": 4395.36
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 50,
+       "unit_price": 57.05,
+       "amount": 2852.5
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 20,
+       "unit_price": 36.02,
+       "amount": 720.4
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 5,
+       "unit_price": 312.56,
+       "amount": 1562.8
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 10,
+       "unit_price": 36.12,
+       "amount": 361.2
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 50,
+       "unit_price": 314.28,
+       "amount": 15714.0
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 12,
+       "unit_price": 3.19,
+       "amount": 38.28
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 1,
+       "unit_price": 363.28,
+       "amount": 363.28
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 50,
+       "unit_price": 54.27,
+       "amount": 2713.5
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 5,
+       "unit_price": 790.27,
+       "amount": 3951.35
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 12,
+       "unit_price": 46.1,
+       "amount": 553.2
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 20,
+       "unit_price": 17.43,
+       "amount": 348.6
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 20,
+       "unit_price": 28.06,
+       "amount": 561.2
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 12,
+       "unit_price": 228.29,
+       "amount": 2739.48
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 5,
+       "unit_price": 402.17,
+       "amount": 2010.85
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 1,
+       "unit_price": 459.6,
+       "amount": 459.6
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 2,
+       "unit_price": 44.78,
+       "amount": 89.56
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 2,
+       "unit_price": 650.93,
+       "amount": 1301.86
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 10,
+       "unit_price": 212.43,
+       "amount": 2124.3
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 15.2,
+       "amount": 15.2
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 50,
+       "unit_price": 57.09,
+       "amount": 2854.5
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 1,
+       "unit_price": 45.95,
+       "amount": 45.95
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 5,
+       "unit_price": 26.9,
+       "amount": 134.5
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 20,
+       "unit_price": 26.44,
+       "amount": 528.8
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 1,
+       "unit_price": 9.88,
+       "amount": 9.88
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 561.8,
+       "amount": 561.8
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 1,
+       "unit_price": 224.39,
+       "amount": 224.39
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 50,
+       "unit_price": 643.27,
+       "amount": 32163.5
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 12,
+       "unit_price": 7.49,
+       "amount": 89.88
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 12,
+       "unit_price": 147.02,
+       "amount": 1764.24
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 3,
+       "unit_price": 426.14,
+       "amount": 1278.42
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 12,
+       "unit_price": 29.81,
+       "amount": 357.72
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 20,
+       "unit_price": 422.95,
+       "amount": 8459.0
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 813.25,
+       "amount": 813.25
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 339.06,
+       "amount": 339.06
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 1,
+       "unit_price": 57.68,
+       "amount": 57.68
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 10,
+       "unit_price": 822.08,
+       "amount": 8220.8
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 5,
+       "unit_price": 54.42,
+       "amount": 272.1
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 20,
+       "unit_price": 49.7,
+       "amount": 994.0
+      },
+      {
+       "description": "Lunch buffet (per person)",
+       "quantity": 1,
+       "unit_price": 628.04,
+       "amount": 628.04
+      },
+      {
+       "description": "Event staff (hours)",
+       "quantity": 10,
+       "unit_price": 349.74,
+       "amount": 3497.4
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 3,
+       "unit_price": 20.15,
+       "amount": 60.45
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 10,
+       "unit_price": 885.78,
+       "amount": 8857.8
+      },
+      {
+       "description": "Pastry platter",
+       "quantity": 1,
+       "unit_price": 104.92,
+       "amount": 104.92
+      },
+      {
+       "description": "Coffee service",
+       "quantity": 10,
+       "unit_price": 57.71,
+       "amount": 577.1
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "2 pages"
+  },
+  {
+   "file": "scan_00.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-66030",
+     "invoice_date": "2025-08-01",
+     "supplier_name": "Harbourview Catering Co.",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 219.9,
+     "tax": 32.98,
+     "currency": "BDT",
+     "total": 252.88,
+     "line_items": [
+      {
+       "description": "Coffee service",
+       "quantity": 5,
+       "unit_price": 43.98,
+       "amount": 219.9
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "scan_01.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-36351",
+     "invoice_date": "2024-12-21",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Globex Corporation",
+     "subtotal": 27.37,
+     "tax": 5.47,
+     "currency": "USD",
+     "total": 32.84,
+     "line_items": [
+      {
+       "description": "Training workshop",
+       "quantity": 1,
+       "unit_price": 27.37,
+       "amount": 27.37
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "scan_02.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/91400",
+     "invoice_date": "2024-10-23",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 765.58,
+     "tax": 76.56,
+     "currency": "EUR",
+     "total": 842.14,
+     "line_items": [
+      {
+       "description": "Network switch 24-port",
+       "quantity": 20,
+       "unit_price": 36.02,
+       "amount": 720.4
+      },
+      {
+       "description": "USB-C dock",
+       "quantity": 1,
+       "unit_price": 45.18,
+       "amount": 45.18
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "scan_03.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "25179",
+     "invoice_date": "2025-01-11",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Globex Corporation",
+     "subtotal": 3413.31,
+     "tax": 341.33,
+     "currency": "USD",
+     "total": 3780.14,
+     "line_items": [
+      {
+       "description": "Welding service (hours)",
+       "quantity": 50,
+       "unit_price": 30.35,
+       "amount": 1517.5
+      },
+      {
+       "description": "MS angle bar 50x50",
+       "quantity": 1,
+       "unit_price": 27.4,
+       "amount": 27.4
+      },
+      {
+       "description": "Steel plate 6mm",
+       "quantity": 20,
+       "unit_price": 53.74,
+       "amount": 1074.8
+      },
+      {
+       "description": "Welding service (hours)",
+       "quantity": 1,
+       "unit_price": 793.61,
+       "amount": 793.61
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "TOTAL_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "scan_04.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-21473",
+     "invoice_date": "2025-06-25",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Umbrella Health Partners",
+     "subtotal": 50171.4,
+     "tax": 7525.71,
+     "currency": "EUR",
+     "total": 57697.11,
+     "line_items": [
+      {
+       "description": "MS angle bar 50x50",
+       "quantity": 50,
+       "unit_price": 826.05,
+       "amount": 41302.5
+      },
+      {
+       "description": "Welding service (hours)",
+       "quantity": 10,
+       "unit_price": 37.57,
+       "amount": 375.7
+      },
+      {
+       "description": "Anti-rust coating",
+       "quantity": 12,
+       "unit_price": 699.22,
+       "amount": 8390.64
+      },
+      {
+       "description": "MS angle bar 50x50",
+       "quantity": 1,
+       "unit_price": 102.56,
+       "amount": 102.56
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "scan_05.pdf",
+   "category": "scanned_pdf",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "41069",
+     "invoice_date": "2024-04-26",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 218.43,
+     "tax": 32.76,
+     "currency": "BDT",
+     "total": 251.19,
+     "line_items": [
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 1,
+       "unit_price": 218.43,
+       "amount": 218.43
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_00.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-8548",
+     "invoice_date": "2024-06-23",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 267.2,
+     "tax": 26.72,
+     "currency": "EUR",
+     "total": 293.92,
+     "line_items": [
+      {
+       "description": "Business cards (500)",
+       "quantity": 5,
+       "unit_price": 53.44,
+       "amount": 267.2
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_01.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-23192",
+     "invoice_date": "2024-03-05",
+     "supplier_name": "Summit Logistics Inc.",
+     "customer_name": null,
+     "subtotal": 18434.8,
+     "tax": 1382.61,
+     "currency": "BDT",
+     "total": 19817.41,
+     "line_items": [
+      {
+       "description": "Liftgate delivery",
+       "quantity": 20,
+       "unit_price": 59.31,
+       "amount": 1186.2
+      },
+      {
+       "description": "Fuel surcharge",
+       "quantity": 20,
+       "unit_price": 862.43,
+       "amount": 17248.6
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_02.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-95820",
+     "invoice_date": "2025-07-23",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Tyrell Manufacturing",
+     "subtotal": 385.54,
+     "tax": 38.55,
+     "currency": "BDT",
+     "total": 424.09,
+     "line_items": [
+      {
+       "description": "Annual licence - Pro plan",
+       "quantity": 1,
+       "unit_price": 358.64,
+       "amount": 358.64
+      },
+      {
+       "description": "Premium support",
+       "quantity": 1,
+       "unit_price": 26.9,
+       "amount": 26.9
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_03.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "58509",
+     "invoice_date": "2024-10-02",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Bluth Property Co.",
+     "subtotal": 5567.09,
+     "tax": 278.35,
+     "currency": "EUR",
+     "total": 5845.44,
+     "line_items": [
+      {
+       "description": "Annual licence - Pro plan",
+       "quantity": 3,
+       "unit_price": 647.97,
+       "amount": 1943.91
+      },
+      {
+       "description": "Premium support",
+       "quantity": 1,
+       "unit_price": 314.26,
+       "amount": 314.26
+      },
+      {
+       "description": "Training workshop",
+       "quantity": 5,
+       "unit_price": 151.64,
+       "amount": 758.2
+      },
+      {
+       "description": "Premium support",
+       "quantity": 12,
+       "unit_price": 212.56,
+       "amount": 2550.72
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_04_poor.jpg",
+   "category": "photo_poor",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "41188",
+     "invoice_date": "2024-10-10",
+     "supplier_name": "Meghna Paper & Stationery",
+     "customer_name": "Soylent Foods Ltd",
+     "subtotal": 1396.84,
+     "tax": 139.68,
+     "currency": "EUR",
+     "total": 1536.52,
+     "line_items": [
+      {
+       "description": "Ballpoint pens (box of 50)",
+       "quantity": 1,
+       "unit_price": 848.16,
+       "amount": 848.16
+      },
+      {
+       "description": "A4 paper ream 80gsm",
+       "quantity": 1,
+       "unit_price": 548.68,
+       "amount": 548.68
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "photo_05_poor.jpg",
+   "category": "photo_poor",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "INV-99775",
+     "invoice_date": "2025-08-14",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Initech Ltd",
+     "subtotal": 292.22,
+     "tax": 14.61,
+     "currency": "BDT",
+     "total": 306.83,
+     "line_items": [
+      {
+       "description": "Anti-rust coating",
+       "quantity": 2,
+       "unit_price": 146.11,
+       "amount": 292.22
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "image_00.png",
+   "category": "png",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "24287",
+     "invoice_date": "2024-11-13",
+     "supplier_name": "Greenleaf Cleaning Services",
+     "customer_name": "Umbrella Health Partners",
+     "subtotal": 2996.41,
+     "tax": 299.64,
+     "currency": "USD",
+     "total": 3296.05,
+     "line_items": [
+      {
+       "description": "Office cleaning (monthly)",
+       "quantity": 20,
+       "unit_price": 51.0,
+       "amount": 1020.0
+      },
+      {
+       "description": "Carpet shampoo",
+       "quantity": 12,
+       "unit_price": 45.7,
+       "amount": 548.4
+      },
+      {
+       "description": "Carpet shampoo",
+       "quantity": 50,
+       "unit_price": 3.99,
+       "amount": 199.5
+      },
+      {
+       "description": "Window cleaning",
+       "quantity": 20,
+       "unit_price": 38.51,
+       "amount": 770.2
+      },
+      {
+       "description": "Carpet shampoo",
+       "quantity": 1,
+       "unit_price": 56.21,
+       "amount": 56.21
+      },
+      {
+       "description": "Window cleaning",
+       "quantity": 10,
+       "unit_price": 40.21,
+       "amount": 402.1
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "image_01.png",
+   "category": "png",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "72956",
+     "invoice_date": "2024-04-12",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Initech Ltd",
+     "subtotal": 10493.65,
+     "tax": 524.68,
+     "currency": "BDT",
+     "total": 11018.33,
+     "line_items": [
+      {
+       "description": "Network switch 24-port",
+       "quantity": 10,
+       "unit_price": 546.32,
+       "amount": 5463.2
+      },
+      {
+       "description": "USB-C dock",
+       "quantity": 20,
+       "unit_price": 236.89,
+       "amount": 4737.8
+      },
+      {
+       "description": "Laptop 14in i7",
+       "quantity": 3,
+       "unit_price": 97.55,
+       "amount": 292.65
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "image_02.png",
+   "category": "png",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "50227",
+     "invoice_date": "2024-11-18",
+     "supplier_name": "Greenleaf Cleaning Services",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 212.92,
+     "tax": 21.29,
+     "currency": "GBP",
+     "total": 234.21,
+     "line_items": [
+      {
+       "description": "Office cleaning (monthly)",
+       "quantity": 1,
+       "unit_price": 150.81,
+       "amount": 150.81
+      },
+      {
+       "description": "Office cleaning (monthly)",
+       "quantity": 1,
+       "unit_price": 44.23,
+       "amount": 44.23
+      },
+      {
+       "description": "Window cleaning",
+       "quantity": 1,
+       "unit_price": 17.88,
+       "amount": 17.88
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": ""
+  },
+  {
+   "file": "fax_batch.tiff",
+   "category": "tiff",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/75261",
+     "invoice_date": "2024-07-21",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Umbrella Health Partners",
+     "subtotal": 9920.83,
+     "tax": 1488.12,
+     "currency": "USD",
+     "total": 11408.95,
+     "line_items": [
+      {
+       "description": "Network switch 24-port",
+       "quantity": 1,
+       "unit_price": 812.33,
+       "amount": 812.33
+      },
+      {
+       "description": "Setup & configuration",
+       "quantity": 50,
+       "unit_price": 182.17,
+       "amount": 9108.5
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "B-36651",
+     "invoice_date": "2024-12-07",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Initech Ltd",
+     "subtotal": 5004.48,
+     "tax": 1000.9,
+     "currency": "BDT",
+     "total": 6005.38,
+     "line_items": [
+      {
+       "description": "Circuit breaker 32A",
+       "quantity": 1,
+       "unit_price": 8.68,
+       "amount": 8.68
+      },
+      {
+       "description": "Circuit breaker 32A",
+       "quantity": 20,
+       "unit_price": 249.79,
+       "amount": 4995.8
+      }
+     ],
+     "page": 2,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "2-page TIFF"
+  },
+  {
+   "file": "resubmitted_photo.jpg",
+   "category": "photo",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "19857",
+     "invoice_date": "2024-04-21",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": "Globex Corporation",
+     "subtotal": 1788.21,
+     "tax": 89.41,
+     "currency": "USD",
+     "total": 1877.62,
+     "line_items": [
+      {
+       "description": "Design hours",
+       "quantity": 1,
+       "unit_price": 727.76,
+       "amount": 727.76
+      },
+      {
+       "description": "Design hours",
+       "quantity": 20,
+       "unit_price": 32.43,
+       "amount": 648.6
+      },
+      {
+       "description": "Brochure tri-fold (1000)",
+       "quantity": 5,
+       "unit_price": 82.37,
+       "amount": 411.85
+      }
+     ],
+     "page": 1,
+     "expected_issues": [
+      "DUPLICATE_INVOICE"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "duplicate of digital_00.pdf"
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "category": "xlsx",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "2024-66030",
+     "invoice_date": "2025-08-01",
+     "supplier_name": "Harbourview Catering Co.",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 219.9,
+     "tax": 32.98,
+     "currency": "BDT",
+     "total": 252.88,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "scan_00.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "SI/91400",
+     "invoice_date": "2024-10-23",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 765.58,
+     "tax": 76.56,
+     "currency": "EUR",
+     "total": 842.14,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "scan_02.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "INV-21473",
+     "invoice_date": "2025-06-25",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Umbrella Health Partners",
+     "subtotal": 50171.4,
+     "tax": 7525.71,
+     "currency": "EUR",
+     "total": 57712.11,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "scan_04.pdf",
+     "expect_cross": "CROSS_MISMATCH",
+     "expected_issues": [
+      "CROSS_MISMATCH",
+      "TOTAL_MISMATCH"
+     ],
+     "expect_review": true
+    },
+    {
+     "invoice_number": "41069",
+     "invoice_date": "2024-04-26",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 218.43,
+     "tax": 32.76,
+     "currency": "BDT",
+     "total": 251.19,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "scan_05.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "2024-39187",
+     "invoice_date": "2025-02-25",
+     "supplier_name": "Greenleaf Cleaning Services",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 4460.79,
+     "tax": 223.04,
+     "currency": "BDT",
+     "total": 4683.83,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_02.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "INV-95173",
+     "invoice_date": "2024-03-01",
+     "supplier_name": "Pacific Coast IT Solutions",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 14001.74,
+     "tax": 2800.35,
+     "currency": "EUR",
+     "total": 17052.09,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_07.pdf",
+     "expect_cross": "CROSS_MISMATCH",
+     "expected_issues": [
+      "CROSS_MISMATCH",
+      "TOTAL_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "2 sheets, 1 non-invoice"
+  },
+  {
+   "file": "payables_export.xlsx",
+   "category": "xlsx",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "SI/67444",
+     "invoice_date": "2024-09-23",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": null,
+     "subtotal": 356.03,
+     "tax": 71.21,
+     "currency": "GBP",
+     "total": 427.24,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_03.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "19857",
+     "invoice_date": "2024-04-21",
+     "supplier_name": "Rivera Print Studio",
+     "customer_name": "Globex Corporation",
+     "subtotal": 1788.21,
+     "tax": 89.41,
+     "currency": "USD",
+     "total": 1877.62,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_00.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "2024-63852",
+     "invoice_date": "2024-01-31",
+     "supplier_name": "Alpenblick Software GmbH",
+     "customer_name": "Wayne Enterprises",
+     "subtotal": 13858.65,
+     "tax": 1039.4,
+     "currency": "BDT",
+     "total": 14898.05,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_08.pdf",
+     "expect_cross": "CROSS_VERIFIED",
+     "expected_issues": [
+      "CROSS_VERIFIED"
+     ],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "B-86575",
+     "invoice_date": "2025-04-18",
+     "supplier_name": "Brightline Electrical Supplies",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 10257.16,
+     "tax": 1538.57,
+     "currency": "GBP",
+     "total": 11810.73,
+     "line_items": [],
+     "page": 1,
+     "cross_with": "digital_11.pdf",
+     "expect_cross": "CROSS_MISMATCH",
+     "expected_issues": [
+      "CROSS_MISMATCH",
+      "TOTAL_MISMATCH"
+     ],
+     "expect_review": true
+    }
+   ],
+   "note": "non-standard headers"
+  },
+  {
+   "file": "eu_lines.csv",
+   "category": "csv",
+   "expect": "invoices",
+   "invoices": [
+    {
+     "invoice_number": "B-42351",
+     "invoice_date": "2024-08-22",
+     "supplier_name": "Northwind Traders Ltd",
+     "customer_name": "Bluth Property Co.",
+     "subtotal": 4693.49,
+     "tax": 234.67,
+     "currency": "EUR",
+     "total": 4928.16,
+     "line_items": [
+      {
+       "description": "Office chairs",
+       "quantity": 5,
+       "unit_price": 803.15,
+       "amount": 4015.75
+      },
+      {
+       "description": "Office chairs",
+       "quantity": 1,
+       "unit_price": 677.74,
+       "amount": 677.74
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "INV-55682",
+     "invoice_date": "2025-05-10",
+     "supplier_name": "Meghna Paper & Stationery",
+     "customer_name": "Cyberdyne Systems",
+     "subtotal": 4741.9,
+     "tax": 948.38,
+     "currency": "EUR",
+     "total": 5690.28,
+     "line_items": [
+      {
+       "description": "Archive boxes",
+       "quantity": 10,
+       "unit_price": 474.19,
+       "amount": 4741.9
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    },
+    {
+     "invoice_number": "B-77417",
+     "invoice_date": "2025-08-03",
+     "supplier_name": "Chittagong Steel Fabricators",
+     "customer_name": "Stark Industrial Group",
+     "subtotal": 2161.85,
+     "tax": 324.28,
+     "currency": "EUR",
+     "total": 2486.13,
+     "line_items": [
+      {
+       "description": "Steel plate 6mm",
+       "quantity": 10,
+       "unit_price": 189.5,
+       "amount": 1895.0
+      },
+      {
+       "description": "Welding service (hours)",
+       "quantity": 5,
+       "unit_price": 53.37,
+       "amount": 266.85
+      }
+     ],
+     "page": 1,
+     "expected_issues": [],
+     "expect_review": false
+    }
+   ],
+   "note": "German headers, 1.234,56 numbers, line-item rows"
+  },
+  {
+   "file": "letter.pdf",
+   "category": "non_invoice",
+   "expect": "no_invoices",
+   "invoices": [],
+   "note": "business letter with amounts"
+  },
+  {
+   "file": "packing_list.png",
+   "category": "non_invoice",
+   "expect": "no_invoices",
+   "invoices": [],
+   "note": "packing list, no prices"
+  },
+  {
+   "file": "corrupt_truncated.pdf",
+   "category": "corrupted",
+   "expect": "reject",
+   "invoices": [],
+   "note": ""
+  },
+  {
+   "file": "corrupt_not_an_image.jpg",
+   "category": "corrupted",
+   "expect": "reject",
+   "invoices": [],
+   "note": ""
+  },
+  {
+   "file": "corrupt_zip.xlsx",
+   "category": "corrupted",
+   "expect": "reject",
+   "invoices": [],
+   "note": ""
+  }
+ ]
+}

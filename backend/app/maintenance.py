@@ -8,6 +8,9 @@ A document is lost when
   (e.g. Redis restarted without persistence, or enqueueing failed).
 It is re-queued until it has used MAX_ATTEMPTS attempts; then it's marked failed so a
 person can look at it (and use Reprocess).
+
+It also fills in search embeddings that were skipped while the embedding API was unavailable
+(quota exhausted, outage), so those documents become semantically searchable later.
 """
 import logging
 import time
@@ -16,16 +19,19 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from .ai.embeddings import EmbeddingUnavailable, cooldown_active, embed_texts, invoice_summary
 from .db import SessionLocal, init_db
 from .jobs import MAX_ATTEMPTS, is_running, new_job_id
-from .models import Document, ProcessingEvent
-from .tasks import enqueue_document
+from .models import Document, DocumentPage, Invoice, ProcessingEvent
+from .tasks import MIN_WORDS_TO_EMBED, enqueue_document
 
 log = logging.getLogger("invoicelens.maintenance")
 INTERVAL = 20
 QUEUED_GRACE = 60
 BUSY = ("queued", "processing", "extracting_fields")
 MAINTENANCE_LOCK = 7_731_002
+DONE = ("completed", "needs_review")
+BACKFILL_BATCH = 50
 
 
 def recover_stale(session: Session) -> dict[str, list[str]]:
@@ -59,6 +65,39 @@ def recover_stale(session: Session) -> dict[str, list[str]]:
     return {"requeued": [i for i, _ in requeue], "failed": failed}
 
 
+def backfill_embeddings(session: Session) -> int:
+    """Embed invoices/pages of finished documents that have none yet. Returns how many."""
+    if cooldown_active():
+        return 0
+    if not session.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": MAINTENANCE_LOCK}):
+        return 0
+    invoices = session.scalars(
+        select(Invoice).join(Document).where(Invoice.embedding.is_(None), Document.status.in_(DONE))
+        .limit(BACKFILL_BATCH)).all()
+    # same rule as indexing: text/OCR pages with enough words (sheet dumps and stubs are never embedded)
+    pages = session.scalars(
+        select(DocumentPage).join(Document).where(
+            DocumentPage.embedding.is_(None), DocumentPage.method.in_(("text", "ocr")),
+            Document.status.in_(DONE),
+            text("array_length(regexp_split_to_array(btrim(document_pages.text), '\\s+'), 1) >= :n")
+            .bindparams(n=MIN_WORDS_TO_EMBED))
+        .limit(BACKFILL_BATCH)).all()
+    if not invoices and not pages:
+        session.commit()
+        return 0
+    try:
+        vecs = embed_texts([invoice_summary(i) for i in invoices] + [p.text for p in pages])
+    except EmbeddingUnavailable:
+        session.rollback()
+        return 0
+    for obj, vec in zip([*invoices, *pages], vecs):
+        obj.embedding = vec
+    for doc_id in {o.document_id for o in [*invoices, *pages]}:
+        session.add(ProcessingEvent(document_id=doc_id, event="embeddings_backfilled"))
+    session.commit()
+    return len(vecs)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     init_db()
@@ -69,6 +108,8 @@ def main() -> None:
             res = recover_stale(session)
             if res["requeued"] or res["failed"]:
                 log.warning("recovered=%s gave_up=%s", res["requeued"], res["failed"])
+            if n := backfill_embeddings(session):
+                log.info("backfilled %s embeddings", n)
         except Exception:  # noqa: BLE001  keep the loop alive
             log.exception("maintenance pass failed")
             session.rollback()

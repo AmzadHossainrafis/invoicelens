@@ -83,3 +83,12 @@ def test_reprocessing_clears_stale_cross_issues(db_session):
     s.commit()
     s.refresh(b)
     assert b.issues == [] and not b.needs_review
+
+
+def test_small_difference_on_large_amount_is_a_mismatch(db_session):
+    s = db_session
+    (a,) = save_invoices(s, doc(s, "a.pdf"), [inv(subtotal=50170.53, tax=7526.58, total=57697.11)])
+    save_invoices(s, doc(s, "ledger.xlsx", "xlsx"), [inv(subtotal=50170.53, tax=7526.58, total=57712.11)])
+    s.commit()
+    s.refresh(a)
+    assert {i.code for i in a.issues} == {"CROSS_MISMATCH"}

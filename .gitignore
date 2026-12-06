@@ -7,3 +7,6 @@ node_modules/
 data/
 next-env.d.ts
 *.tsbuildinfo
+
+# held-out evaluation set: regenerate with `python eval/generate_dataset.py eval/heldout 777`
+backend/eval/heldout/

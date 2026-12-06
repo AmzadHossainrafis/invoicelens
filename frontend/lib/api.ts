@@ -55,7 +55,7 @@ export interface Invoice extends InvoiceBrief {
   subtotal: number | null;
   tax: number | null;
   confidence: Record<string, number> | null;
-  source: "llm" | "spreadsheet";
+  source: "llm" | "spreadsheet" | "vision";
   line_items: LineItem[];
   issues: Issue[];
 }

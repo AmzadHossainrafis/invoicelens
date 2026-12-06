@@ -19,7 +19,8 @@ const toNum = (s: string): number | null => {
   const n = Number(t);
   return Number.isFinite(n) ? n : NaN;
 };
-const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.0005);
+// same rule as the backend: absolute rounding tolerance, a couple of cents per summed term
+const close = (a: number, b: number, terms = 1) => Math.abs(a - b) <= 0.02 * Math.max(1, terms) + 1e-9;
 
 function formFrom(inv: InvoiceDetail) {
   const fields = Object.fromEntries([...TEXT_FIELDS, ...NUM_FIELDS].map((f) => [f, str(inv[f])])) as Record<Field, string>;
@@ -73,7 +74,7 @@ export default function InvoiceReviewPage() {
     ? (amounts as number[]).reduce((s, a) => s + a, 0) : null;
   const checks: { label: string; ok: boolean; detail: string }[] = [];
   if (itemsSum !== null && sub !== null && !Number.isNaN(sub))
-    checks.push({ label: "Line items = subtotal", ok: close(itemsSum, sub), detail: `${fmtMoney(itemsSum)} vs ${fmtMoney(sub)}` });
+    checks.push({ label: "Line items = subtotal", ok: close(itemsSum, sub, amounts.length), detail: `${fmtMoney(itemsSum)} vs ${fmtMoney(sub)}` });
   if ([sub, tax, total].every((v) => v !== null && !Number.isNaN(v)))
     checks.push({ label: "Subtotal + tax = total", ok: close(sub! + tax!, total!), detail: `${fmtMoney(sub! + tax!)} vs ${fmtMoney(total)}` });
 
@@ -134,7 +135,7 @@ export default function InvoiceReviewPage() {
       <div className="page-head">
         <h1>{d.invoice_number ?? <i className="muted">No invoice number</i>}</h1>
         <ReviewBadge needsReview={d.needs_review} approved={d.approved} corrected={d.corrected} />
-        <span className="muted small">{d.source === "spreadsheet" ? "From spreadsheet" : "AI-extracted"}</span>
+        <span className="muted small">{d.source === "spreadsheet" ? "From spreadsheet" : d.source === "vision" ? "AI-read from image" : "AI-extracted"}</span>
       </div>
 
       <div className="review">

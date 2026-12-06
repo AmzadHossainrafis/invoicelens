@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_session
 from ..extraction import ExtractionError, detect_type
+from ..extraction.render import PageOutOfRange, render_page
 from ..models import Document, Invoice, ProcessingEvent, ValidationIssue
 from ..jobs import is_running, new_job_id
 from ..tasks import enqueue_document
@@ -117,32 +118,6 @@ def download_file(doc_id: str, session: Session = Depends(get_session)):
                         content_disposition_type="inline")
 
 
-def render_page_png(path: Path, file_type: str, page_no: int, width: int) -> bytes:
-    """One page as PNG: works in every browser, including for TIFF and when no PDF viewer exists."""
-    import io
-
-    import fitz
-    from PIL import Image, ImageSequence
-
-    if file_type == "pdf":
-        with fitz.open(path) as pdf:
-            if not 1 <= page_no <= pdf.page_count:
-                raise HTTPException(404, "Page not found")
-            page = pdf.load_page(page_no - 1)
-            zoom = width / page.rect.width
-            return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
-    with Image.open(path) as img:
-        frames = list(ImageSequence.Iterator(img))
-        if not 1 <= page_no <= len(frames):
-            raise HTTPException(404, "Page not found")
-        frame = frames[page_no - 1].convert("RGB")
-        if frame.width > width:
-            frame = frame.resize((width, round(frame.height * width / frame.width)))
-        buf = io.BytesIO()
-        frame.save(buf, "PNG", optimize=True)
-        return buf.getvalue()
-
-
 @router.get("/documents/{doc_id}/pages/{page_no}/image", summary="Render one page as PNG",
             response_class=Response, responses={200: {"content": {"image/png": {}}}})
 def page_image(doc_id: str, page_no: int, width: int = Query(1100, ge=200, le=2400),
@@ -154,9 +129,9 @@ def page_image(doc_id: str, page_no: int, width: int = Query(1100, ge=200, le=24
     if not path.is_file():
         raise HTTPException(410, "File no longer stored")
     try:
-        png = render_page_png(path, doc.file_type, page_no, width)
-    except HTTPException:
-        raise
+        png = render_page(path, doc.file_type, page_no, width)
+    except PageOutOfRange:
+        raise HTTPException(404, "Page not found") from None
     except Exception as e:
         raise HTTPException(422, "Page could not be rendered") from e
     return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
