@@ -60,8 +60,20 @@ def test_duplicate_inside_one_file(db_session):
     s = db_session
     a, b = save_invoices(s, doc(s, "a.pdf"), [inv(), inv(page_start=2, page_end=2)])
     s.commit()
-    s.refresh(a)
+    s.refresh(a); s.refresh(b)
     assert "same file" in a.issues[0].message
+    # one issue per side: the pair used to be compared from both sides and recorded twice
+    assert [i.code for i in a.issues] == ["DUPLICATE_INVOICE"]
+    assert [i.code for i in b.issues] == ["DUPLICATE_INVOICE"]
+
+
+def test_three_copies_inside_one_file(db_session):
+    s = db_session
+    saved = save_invoices(s, doc(s, "a.pdf"), [inv(page_start=n, page_end=n) for n in (1, 2, 3)])
+    s.commit()
+    for i in saved:
+        s.refresh(i)
+        assert len(i.issues) == 2  # one per other copy
 
 
 def test_different_supplier_same_number_is_not_matched(db_session):

@@ -364,3 +364,83 @@ def test_reprocess_stuck_document_is_allowed(client, tmp_path, monkeypatch):
         s.commit()
     r = client.post(f"/documents/{doc['id']}/reprocess", headers=KEY)
     assert r.status_code == 202 and len(calls) == 2 and calls[0] != calls[1]
+
+
+@pytest.mark.parametrize("body", ['{"total": NaN}', '{"total": Infinity}', '{"total": -Infinity}',
+                                  '{"total": 1e400}', '{"subtotal": 1e13}',
+                                  '{"line_items": [{"amount": NaN}]}'])
+def test_patch_rejects_non_finite_and_huge_amounts(client, tmp_path, body):
+    """These used to pass validation and then fail with a 500 when stored or serialized."""
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    inv = first_invoice(client, doc["id"])
+    r = client.patch(f"/invoices/{inv['id']}", content=body,
+                     headers={**KEY, "Content-Type": "application/json"})
+    assert r.status_code == 422, r.text
+    assert client.get(f"/invoices/{inv['id']}", headers=KEY).json()["total"] == 110.0
+
+
+def test_failure_with_retry_left_stays_queued_and_blocks_reprocess(client, tmp_path, monkeypatch):
+    """While RQ's retry of a failed run is pending, the document is still waiting, not failed:
+    Reprocess must not start a second run next to the retry."""
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from app.ai.llm import LLMError
+    from app.jobs import get_queue
+
+    def outage(*a, **k):
+        raise LLMError("Gemini API error 503")
+    monkeypatch.setattr(extractor, "generate_json", outage)
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: None)
+    monkeypatch.setattr(tasks, "get_current_job", lambda: SimpleNamespace(should_retry=True))
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    with pytest.raises(LLMError):
+        tasks.process_document(doc["id"])
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["status"] == "queued" and d["error"] is None
+    assert d["events"][-1]["detail"]["retry_scheduled"] is True
+
+    from app.db import SessionLocal
+    from app.models import Document
+    with SessionLocal() as s:
+        job_id = s.get(Document, doc["id"]).job_id
+    # the retry, as RQ holds it: scheduled under the document's job id
+    job = get_queue().enqueue_in(timedelta(minutes=5), "app.tasks.process_document", doc["id"], job_id=job_id)
+    try:
+        assert client.post(f"/documents/{doc['id']}/reprocess", headers=KEY).status_code == 409
+        assert client.post("/documents/reprocess-failed", headers=KEY).json()["requeued"] == []
+    finally:
+        job.delete()
+
+
+def test_last_failed_attempt_is_marked_failed(client, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from app.ai.llm import LLMError
+
+    def outage(*a, **k):
+        raise LLMError("Gemini API error 503")
+    monkeypatch.setattr(extractor, "generate_json", outage)
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: None)
+    monkeypatch.setattr(tasks, "get_current_job", lambda: SimpleNamespace(should_retry=False))
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    with pytest.raises(LLMError):
+        tasks.process_document(doc["id"])
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["status"] == "failed" and d["error"] == "Processing failed"
+
+
+def test_reprocess_failed_skips_document_a_worker_still_holds(client, tmp_path, monkeypatch):
+    from app.db import SessionLocal
+    from app.jobs import DocumentLock
+    from app.models import Document
+    monkeypatch.setattr(documents_api, "enqueue_document", lambda doc_id, job_id=None: None)
+    (doc,) = upload(client, make_pdf(tmp_path / "a.pdf", invoice_text("A-1")))
+    with SessionLocal() as s:
+        s.get(Document, doc["id"]).status = "failed"
+        s.commit()
+    held = DocumentLock(doc["id"])
+    assert held.acquire()
+    try:
+        assert client.post("/documents/reprocess-failed", headers=KEY).json()["requeued"] == []
+    finally:
+        held.release()
+    assert client.post("/documents/reprocess-failed", headers=KEY).json()["requeued"] == [doc["id"]]

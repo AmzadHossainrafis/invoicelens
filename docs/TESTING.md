@@ -4,7 +4,7 @@ Five layers, from fast and isolated to slow and real:
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 116 | **116 passed** (final code) |
+| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 126 | **126 passed** (final code) |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright) | real | 15 checks | **15/15** (see note) |
@@ -36,15 +36,15 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 
 ## What each suite checks
 
-### pytest (116 tests, about 25 s)
+### pytest (126 tests, about 25 s)
 
 | File | Tests | Focus |
 |---|---|---|
 | `test_extraction.py` | 18 | Magic-byte detection (a PDF renamed `.png`). Text layer versus OCR fallback. PNG/JPEG/TIFF OCR, including blurry low-quality JPEG. Multi-page TIFF. Multi-sheet XLSX. Semicolon/Latin-1 CSV. 5 kinds of corrupted file. Truncated PDF repaired and marked. Two-column header kept in reading order. |
 | `test_ai_extraction.py` | 28 | Grounding catches invented values. Missing values stay null. Blank pages skip the LLM. Chunking and merging of invoices split across chunks. Page clamping. Number parsing (US/EU, parentheses, NaN). Spreadsheet mapping: synonyms, LLM fallback, a hallucinated column ignored. Vision routing (auto/always/off). Vision confidence caps. Very-poor-image reads flagged. Thread-safe client creation. Daily-quota fail-fast versus per-minute retry. |
 | `test_validation.py` | 18 | Each rule, the absolute tolerance on large invoices, many rounded lines, review flag logic |
-| `test_crosscheck.py` | 7 | Duplicates, mismatches with both values named, verified matches, small differences on large amounts, approvals that survive re-validation |
-| `test_api.py` | 36 | Auth, upload limits and rejections, path-leak checks, list/filter/sort, corrections with history, approve/revoke, reprocess and reprocess-failed, search modes, escaping of `%` and `_` |
+| `test_crosscheck.py` | 8 | Duplicates (each pair recorded once, also inside one file), mismatches with both values named, verified matches, small differences on large amounts, approvals that survive re-validation |
+| `test_api.py` | 45 | Auth, upload limits and rejections, path-leak checks, list/filter/sort, corrections with history (NaN, Infinity and out-of-range amounts rejected with 422), approve/revoke, reprocess and reprocess-failed (refused while a run or a scheduled retry is pending), search modes, escaping of `%` and `_` |
 | `test_recovery.py` | 9 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps. |
 
 ### e2e_check.py (34 checks, about 75 s)

@@ -73,14 +73,19 @@ def _is_sheet(inv: Invoice) -> bool:
     return inv.document.file_type in ("xlsx", "xls", "csv")
 
 
-def crosscheck_invoice(session: Session, inv: Invoice) -> set[str]:
-    """Compare one invoice with every other one sharing its number. Returns touched ids."""
+def crosscheck_invoice(session: Session, inv: Invoice, skip: set[str] = frozenset()) -> set[str]:
+    """Compare one invoice with every other one sharing its number. Returns touched ids.
+
+    Each comparison records the issue on both invoices, so `skip` names invoices already
+    checked against this one (in the same save), which would otherwise record every pair twice."""
     if not inv.invoice_number_norm:
         return set()
     others = session.scalars(select(Invoice).where(
         Invoice.invoice_number_norm == inv.invoice_number_norm, Invoice.id != inv.id)).all()
     touched = set()
     for other in others:
+        if other.id in skip:
+            continue
         if same_party(inv.supplier_name, other.supplier_name) is False:
             continue  # different suppliers can reuse the same number
         diffs = compare(inv, other)

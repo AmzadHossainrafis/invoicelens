@@ -5,6 +5,7 @@ Pipeline: extract text -> AI extraction -> validation -> cross-checks -> status.
 import logging
 import time
 
+from rq import get_current_job
 from sqlalchemy import select
 
 from .ai.extractor import PageText, extract_invoices, extract_invoices_vision
@@ -137,8 +138,10 @@ def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice
         saved.append(inv)
     session.flush()
 
-    for inv in saved:
-        touched |= crosscheck_invoice(session, inv)
+    checked: set[str] = set()
+    for inv in saved:  # pairs inside this document are compared once, not from both sides
+        touched |= crosscheck_invoice(session, inv, skip=checked)
+        checked.add(inv.id)
     refresh_review_flags(session, touched)
     # other documents whose invoices gained/lost cross-check errors update their status
     others = touched - {i.id for i in saved}
@@ -168,6 +171,13 @@ def index_for_search(session, doc: Document, pages: list[DocumentPage],
         session.rollback()
         _log(session, doc, "embedding_failed")
         session.commit()
+
+
+def _retry_pending() -> bool:
+    """True when this run is an RQ job whose retry policy will run it again after this failure
+    (checked before RQ uses up the retry). False outside a worker."""
+    job = get_current_job()
+    return bool(job and job.should_retry)
 
 
 def _safe_error(e: Exception, doc: Document) -> str:
@@ -235,8 +245,13 @@ def process_document(doc_id: str) -> None:
         log.exception("document %s: processing failed", doc_id)
         session.rollback()
         doc = session.get(Document, doc_id)
-        doc.error = FAILED_MSG
-        _set_status(session, doc, "failed", error=FAILED_MSG, retryable=True)
+        if _retry_pending():
+            # RQ runs this job again shortly: the document is still waiting, not failed, so
+            # Reprocess (which would start a second, overlapping run) is refused meanwhile
+            _set_status(session, doc, "queued", error=FAILED_MSG, retry_scheduled=True)
+        else:
+            doc.error = FAILED_MSG
+            _set_status(session, doc, "failed", error=FAILED_MSG, retryable=True)
         raise
     finally:
         doc_lock.release()

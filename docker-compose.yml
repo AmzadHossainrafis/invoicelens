@@ -1,6 +1,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-invoicelens}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-invoicelens}
@@ -16,11 +17,13 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
 
   api:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
@@ -32,7 +35,8 @@ services:
 
   worker:
     build: ./backend
-    command: ["rq", "worker", "--url", "redis://redis:6379/0", "documents"]
+    # --with-scheduler: RQ runs delayed retries (Retry interval) only when a scheduler is running
+    command: ["rq", "worker", "--with-scheduler", "--url", "redis://redis:6379/0", "documents"]
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
@@ -56,6 +60,7 @@ services:
 
   web:
     build: ./frontend
+    restart: unless-stopped
     environment:
       BACKEND_URL: http://api:8000
       API_KEY: ${API_KEY:-change-me}

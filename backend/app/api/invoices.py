@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -89,12 +90,18 @@ def get_invoice(invoice_id: str, session: Session = Depends(get_session)):
             "file_type": inv.document.file_type, "history": history}
 
 
+# Finite and within what the NUMERIC(18, 2/4) columns hold: NaN, Infinity or 1e400 used to be
+# accepted and then fail as a 500 when stored or serialized.
+MAX_AMOUNT = 1e12
+Amount = Annotated[float, Field(allow_inf_nan=False, ge=-MAX_AMOUNT, le=MAX_AMOUNT)]
+
+
 class LineItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     description: str | None = Field(None, max_length=2000)
-    quantity: float | None = None
-    unit_price: float | None = None
-    amount: float | None = None
+    quantity: Amount | None = None
+    unit_price: Amount | None = None
+    amount: Amount | None = None
 
 
 class InvoicePatch(BaseModel):
@@ -104,9 +111,9 @@ class InvoicePatch(BaseModel):
     invoice_date: str | None = Field(None, description="YYYY-MM-DD")
     supplier_name: str | None = Field(None, max_length=512)
     customer_name: str | None = Field(None, max_length=512)
-    subtotal: float | None = None
-    tax: float | None = None
-    total: float | None = None
+    subtotal: Amount | None = None
+    tax: Amount | None = None
+    total: Amount | None = None
     currency: str | None = Field(None, description="ISO 4217, e.g. USD")
     line_items: list[LineItemIn] | None = Field(None, max_length=1000)
     approved: bool | None = Field(None, description="Reviewer sign-off despite remaining issues")

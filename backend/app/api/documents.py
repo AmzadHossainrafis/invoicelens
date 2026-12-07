@@ -154,7 +154,8 @@ def reprocess(doc_id: str, session: Session = Depends(get_session)):
 
 @router.post("/documents/reprocess-failed", status_code=202, summary="Re-run every failed document")
 def reprocess_failed(session: Session = Depends(get_session)):
-    docs = session.scalars(select(Document).where(Document.status == "failed")).all()
+    docs = [d for d in session.scalars(select(Document).where(Document.status == "failed"))
+            if not is_running(d)]  # never start a second run alongside one still in progress
     for d in docs:
         d.status = "queued"
         d.job_id = new_job_id(d.id)
