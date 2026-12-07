@@ -23,6 +23,8 @@ def _db_available() -> bool:
 
 
 DB_AVAILABLE = _db_available()
+if os.environ.get("REQUIRE_DB") and not DB_AVAILABLE:  # CI: database tests must run, never skip
+    raise RuntimeError("REQUIRE_DB is set but Postgres is not reachable at " + BASE.split("@")[-1])
 
 
 @pytest.fixture

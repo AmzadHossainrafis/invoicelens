@@ -92,6 +92,7 @@ Document status: `queued → processing → extracting_fields → completed | ne
 
 ```bash
 docker compose run --rm --no-deps api python -m pytest -q          # unit + API + recovery tests
+docker compose exec api python scripts/api_smoke.py                # every API endpoint, live (no Gemini needed)
 docker compose exec api python scripts/e2e_check.py                # live end-to-end (real Gemini)
 docker compose exec api sh -c "pip install -q --user xlwt && python scripts/edge_check.py"
 # evaluation on a fresh database:
@@ -109,6 +110,22 @@ See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright
 
 Every wrong value the system produced was flagged for review. All remaining errors are on deliberately degraded photos. See [the full report](docs/EVALUATION.md), including the baseline before the evaluation-driven fixes (94.3%).
 
+## CI/CD (GitHub Actions)
+
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every push and pull request:
+
+1. **test**: builds both images; validates the compose file, Prometheus config, alert rules and Grafana dashboard; runs the 237 pytest tests against real Postgres and Redis; starts the stack (API, workers, web) and checks every API endpoint live with `scripts/api_smoke.py`. No Gemini key is needed.
+2. **publish**: only for pushes to `master` and `v*` tags, and only after **test** passes. Pushes `<user>/invoicelens-api` (API, worker and maintenance) and `<user>/invoicelens-web` to Docker Hub, tagged `latest` (master), `sha-<commit>`, and `1.2.3` / `1.2` for a `v1.2.3` tag.
+
+To turn on publishing, add to the GitHub repository under Settings › Secrets and variables › Actions:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DOCKERHUB_USERNAME` | Your Docker Hub user or organisation |
+| Secret | `DOCKERHUB_TOKEN` | A Docker Hub access token with Read & Write scope (Docker Hub › Account settings › Personal access tokens) |
+
+Until `DOCKERHUB_USERNAME` is set, **publish** is skipped and only **test** runs.
+
 ## Project layout
 
 ```
@@ -125,6 +142,7 @@ backend/
   eval/             dataset generator, evaluation harness, results
 frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
 monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
+.github/workflows/   CI/CD: test, then publish images to Docker Hub
 docs/               architecture, evaluation, testing, AI disclosure, walkthrough
 ```
 

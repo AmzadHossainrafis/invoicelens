@@ -1,10 +1,11 @@
 # Testing
 
-Five layers, from fast and isolated to slow and real:
+Six layers, from fast and isolated to slow and real. The first two run in CI on every push (see [CI](#ci)):
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
 | `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 237 | **237 passed** (final code) |
+| `backend/scripts/api_smoke.py` | Every API endpoint, live on the running stack | not needed | 49 checks | **49/49** |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright) | real | 15 checks | **15/15** (see note) |
@@ -22,6 +23,9 @@ The evaluation runs then used up the Gemini free tier's daily quota: 500 generat
 ```bash
 # unit + API + recovery (needs the db and redis containers; uses a separate test database)
 docker compose run --rm --no-deps api python -m pytest -q
+
+# every API endpoint on the running stack; works without a Gemini key (about 2 min)
+docker compose exec api python scripts/api_smoke.py
 
 # live end-to-end: generates its own sample files, uploads them, checks results
 docker compose exec api python scripts/e2e_check.py
@@ -49,6 +53,20 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 | `test_guardrails.py` | 46 | Image-quality grades of the evaluation images (calibration anchors) and of 10 kinds of damaged copy. Integrity check: password, truncated, garbage and repairable PDFs; truncated PNG/JPEG; broken, renamed and CRC-damaged XLSX; binary and empty CSV. Blank pages skip OCR and Gemini. `IMAGE_QUALITY` reaches the invoice, sends it to review and survives a correction. |
 | `test_metrics.py` | 22 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. Gemini input, output and thinking tokens are counted per call kind, from real SDK response objects, including for answers that are not valid JSON; embedding tokens come from the response total or the per-text counts; a missing count records nothing and raises nothing. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
 | `test_recovery.py` | 9 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps. |
+
+### api_smoke.py (49 checks, about 2 min, no Gemini)
+
+All 14 endpoints, plus the web app's proxy, against the real services:
+- **Auth:** `/health` and `/metrics` need no key; everything else returns 401 without the key or with a wrong one.
+- **Upload checks:** 6 bad files refused with their reasons (broken image, broken XLSX, `.docx`, HTML named `.pdf`, empty file, `.exe`). A repairable PDF is accepted with a warning. 5 valid files are queued, and the workers take each one to a final status.
+- **Documents:** list with `limit` and `status`; detail with pages and events; download identical to the upload; page image as PNG; 404s.
+- **Invoices:** the script inserts one invoice whose total is wrong. Validation flags it. Filters find it. PATCH rejects NaN, 1e15 and a malformed date with 422. Correcting the total clears the issue, changing it again flags it, and approving signs it off.
+- **Search:** keyword search finds the invoice by a line item, and the default (hybrid) mode falls back to keyword without Gemini.
+- **Other endpoints:** reprocess, reprocess-failed and stats all respond.
+- **Web proxy:** it adds the key and doesn't expose `/metrics`.
+- **Metrics:** `/metrics` counts the traffic by endpoint pattern, never by id.
+
+Without a Gemini key, the uploaded documents end as "failed". This is expected, and the checks don't depend on extraction. Exit code 1 on any failure.
 
 ### e2e_check.py (34 checks, about 75 s)
 
@@ -85,6 +103,16 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 13. Unknown invoice shows an error page.
 14. Narrow (mobile) screen.
 15. No JavaScript console errors.
+
+## CI
+
+`.github/workflows/ci-cd.yml` runs on every push and pull request:
+1. Builds both images; the web build includes the TypeScript type check.
+2. Validates the compose file, the Prometheus config and alert rules (`promtool`), and the Grafana dashboard JSON.
+3. Runs pytest against real Postgres and Redis. `REQUIRE_DB=1` makes a missing database an error, not 200 skipped tests.
+4. Starts the stack and runs `api_smoke.py`.
+
+Pushes to `master` and `v*` tags then publish the images to Docker Hub (see the [README](../README.md#cicd-github-actions)). The suites that need Gemini (`e2e_check.py`, `edge_check.py`, `ui_check.py`, the evaluation) are not run in CI: each run would spend the Gemini free tier's daily quota.
 
 ## Bugs found by these tests
 
