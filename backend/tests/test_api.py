@@ -142,8 +142,12 @@ def test_page_image_rendering(client, tmp_path):
     assert r.content[:4] == b"\x89PNG"
     assert client.get(f"/documents/{doc['id']}/pages/3/image", headers=KEY).status_code == 404
 
+    from PIL import ImageDraw, ImageFont
     tiff = tmp_path / "scan.tiff"
-    frames = [Image.new("RGB", (800, 600), c) for c in ("white", "gray")]
+    frames = [Image.new("RGB", (800, 600), c) for c in ("white", "lightgray")]
+    for f in frames:  # blank frames are refused at upload, so each page carries some writing
+        ImageDraw.Draw(f).text((40, 40), "INVOICE #T-1\nTotal 10.00", fill="black",
+                               font=ImageFont.load_default(size=40))
     frames[0].save(tiff, save_all=True, append_images=frames[1:])
     (tdoc,) = upload(client, tiff)  # TIFF: browsers can't show it, so we render PNG
     r = client.get(f"/documents/{tdoc['id']}/pages/2/image", params={"width": 400}, headers=KEY)
@@ -444,3 +448,49 @@ def test_reprocess_failed_skips_document_a_worker_still_holds(client, tmp_path, 
     finally:
         held.release()
     assert client.post("/documents/reprocess-failed", headers=KEY).json()["requeued"] == [doc["id"]]
+
+
+# ---------- upload guardrails ----------
+
+def test_upload_refuses_corrupted_and_unreadable_files(client, tmp_path):
+    from PIL import Image
+    good = make_pdf(tmp_path / "a.pdf", invoice_text("A-1"))
+    cut = tmp_path / "cut.pdf"
+    cut.write_bytes(good.read_bytes()[:300])
+    blank = tmp_path / "blank.png"
+    Image.new("L", (1200, 1600), 255).save(blank)
+    zipped = tmp_path / "ledger.xlsx"
+    zipped.write_bytes(b"PK\x03\x04 not a zip")
+    docs = upload(client, good, cut, blank, zipped)
+    assert docs[0]["status"] == "queued" and docs[0]["warnings"] == []
+    assert [d.get("error", "")[:14] for d in docs[1:]] == ["Corrupted PDF:", "The image is b", "Corrupted XLSX"]
+    assert all("id" not in d for d in docs[1:])  # nothing stored or queued
+    assert client.get("/documents", headers=KEY).json()["total"] == 1
+    import os
+    assert len(os.listdir(settings.upload_dir)) == 1  # refused files are deleted
+
+
+def test_poor_photo_accepted_with_warning_and_graded(client):
+    from pathlib import Path
+    photo = Path(__file__).resolve().parents[1] / "eval" / "dataset" / "photo_04_poor.jpg"
+    (doc,) = upload(client, photo)
+    assert "id" in doc and "poor quality" in doc["warnings"][0]
+    d = client.get(f"/documents/{doc['id']}", headers=KEY).json()
+    assert d["pages"][0]["quality"]["grade"] == "poor"
+    uploaded, = [e for e in d["events"] if e["event"] == "uploaded"]
+    assert uploaded["detail"]["image_quality"][0]["grade"] == "poor"
+    assert "image_quality" in [e["event"] for e in d["events"]]
+
+
+def test_upload_refuses_unsupported_files_with_advice(client, tmp_path):
+    (tmp_path / "invoice.docx").write_bytes(b"PK\x03\x04")
+    (tmp_path / "ledger.csv").write_bytes(b"<!DOCTYPE html><html><script>alert(1)</script></html>")
+    (tmp_path / "IMG_1.jpg").write_bytes(b"\x00\x00\x00\x18ftypheic" + b"\x00" * 64)
+    docs = upload(client, tmp_path / "invoice.docx", tmp_path / "ledger.csv", tmp_path / "IMG_1.jpg")
+    errors = [d["error"] for d in docs]
+    assert errors[0].startswith(".docx files (a Word document) aren't supported. Save or print it as PDF")
+    assert errors[1].startswith("This file is a web page (HTML), which isn't supported")
+    assert errors[2].startswith("This file is an iPhone HEIC photo, which isn't supported. Export it as JPEG")
+    assert client.get("/documents", headers=KEY).json()["total"] == 0
+    import os
+    assert os.listdir(settings.upload_dir) == []

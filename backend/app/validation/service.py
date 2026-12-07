@@ -27,6 +27,7 @@ def invoice_to_dict(inv: Invoice) -> dict:
         "ungrounded_fields": raw.get("ungrounded_fields") or [],
         "min_ocr_confidence": raw.get("min_ocr_confidence"),
         "source": inv.source, "source_damaged": raw.get("source_damaged"),
+        "image_quality": raw.get("image_quality") or [],
         "line_items": [{"description": li.description, "quantity": _f(li.quantity),
                         "unit_price": _f(li.unit_price), "amount": _f(li.amount)}
                        for li in inv.line_items],

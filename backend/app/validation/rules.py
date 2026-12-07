@@ -137,9 +137,20 @@ def check_confidence(inv: dict) -> list[dict]:
     return out
 
 
+def check_image_quality(inv: dict) -> list[dict]:
+    """Guardrail: values read from a poor page image are never trusted without a person."""
+    out = []
+    for p in inv.get("image_quality") or []:
+        what = "looks unreadable" if p["grade"] == "unusable" else "is a poor-quality image"
+        out.append(_issue("IMAGE_QUALITY", None, "error",
+                          f"Page {p['page']} {what} ({'; '.join(p['problems'])}): "
+                          "check the values against the original"))
+    return out
+
+
 def validate_invoice(inv: dict) -> list[dict]:
     return (check_missing(inv) + check_numbers(inv) + check_date(inv)
-            + check_math(inv) + check_confidence(inv))
+            + check_math(inv) + check_confidence(inv) + check_image_quality(inv))
 
 
 def needs_review(issues: list[dict]) -> bool:

@@ -7,11 +7,12 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .api import documents, invoices, search
 from .config import settings
 from .db import init_db
+from .metrics import MetricsMiddleware, register_state_collector, render
 
 
 @asynccontextmanager
@@ -30,6 +31,8 @@ app = FastAPI(
 )
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins.split(","),
                    allow_methods=["GET", "POST", "PATCH"], allow_headers=["X-API-Key", "Content-Type"])
+app.add_middleware(MetricsMiddleware)  # added last = outermost: it sees every request and its status
+register_state_collector()
 
 
 def _json_safe(v):
@@ -52,6 +55,13 @@ async def validation_error(_request: Request, exc: RequestValidationError):
 @app.get("/health", tags=["health"])
 def health():
     return {"status": "ok"}
+
+
+@app.get("/metrics", tags=["health"], response_class=Response,
+         summary="Prometheus metrics (no API key: counts only, never document content)")
+def metrics():
+    body, content_type = render()
+    return Response(body, media_type=content_type)
 
 
 app.include_router(documents.router)

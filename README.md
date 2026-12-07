@@ -2,13 +2,14 @@
 
 AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos, TIFFs, Excel or CSV files. InvoiceLens extracts the invoice fields and line items with Google Gemini, checks every value with plain code, cross-checks documents against each other (PDF↔PDF, PDF↔Excel), and sends anything doubtful to a person for review. Everything is searchable by keyword and by meaning.
 
-[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
 
 ## What it does
 
 | Requirement | How |
 |---|---|
 | **Formats:** PDF, JPG, PNG, TIFF, XLSX, XLS, CSV | The type is detected from file content (magic bytes), not just the extension. Multi-page PDFs and TIFFs, and multi-sheet workbooks, are supported. Files up to 50 MB. |
+| **Upload guardrails** | Unsupported files are refused with a fix to try, by name (`.heic`: export as JPEG; `.docx`: save as PDF; `.zip`: unpack it) and by content whatever the name: programs, scripts, web pages, Word/PowerPoint/OpenDocument files, archives, HEIC/WebP/GIF images, macro-enabled and password-protected workbooks. The browser refuses them before uploading. Every file is opened and verified before it is stored: corrupted, truncated, password-protected and look-alike files (a `.docx` renamed `.xlsx`, binary data named `.csv`) are refused with the reason, and cost no processing. OpenCV grades every image and scanned page for blur, darkness, faint writing and resolution: unreadable images are refused, poor ones are accepted with a warning and their invoices go to review (`IMAGE_QUALITY`), and blank pages are skipped. |
 | **Text extraction and OCR** | The PDF text layer is used where it exists. Otherwise Tesseract OCR runs after OpenCV clean-up (upscale, denoise, deskew, adaptive threshold), page by page. Low-quality scans are also read by Gemini vision. |
 | **AI field extraction** | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Gemini 2.5 Flash returns JSON against a fixed schema at temperature 0. Missing values stay `null`, and every value must be found in the source text (grounding), so invented values are flagged. |
 | **Validation** | Missing fields, invalid numbers and dates, subtotal + tax = total, quantity × price = amount, line items against the subtotal, tax rate sanity, duplicates, low confidence. Anything with an error sets **needs review**. |
@@ -17,7 +18,8 @@ AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos,
 | **Storage** | PostgreSQL with pgvector: metadata, extracted text per page, results, line items, validation issues, errors and a full processing and correction history. |
 | **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
-| **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and clean failure for corrupted or password-protected files. An embedding-quota cooldown with later backfill. |
+| **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls, queue, workers and documents by status. 9 alert rules. |
+| **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
 
 ## Quick start
 
@@ -30,6 +32,8 @@ docker compose up -d --build
 
 - App: <http://localhost:3000>
 - API docs: <http://localhost:8000/docs> (send `X-API-Key: <API_KEY>`)
+
+- Monitoring: <http://localhost:3001> (Grafana, user `admin`, password `GRAFANA_ADMIN_PASSWORD`) and <http://localhost:9090> (Prometheus). See [MONITORING.md](docs/MONITORING.md).
 
 To scale workers: `docker compose up -d --scale worker=4`. To reset all data: `docker compose down -v`.
 
@@ -48,6 +52,8 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 | `VISION_OCR_THRESHOLD` | `0.90` | See above |
 | `MAX_UPLOAD_MB` | `50` | Upload limit per file |
 | `API_KEY` | `change-me` | Shared key clients send as `X-API-Key`. The web app adds it server-side. |
+| `GRAFANA_ADMIN_PASSWORD` | `admin` | Grafana login for user `admin` |
+| `NODE_EXPORTER_ADDR` | `172.17.0.1` | Docker bridge address node-exporter listens on |
 | `POSTGRES_*`, `DATABASE_URL`, `REDIS_URL`, `UPLOAD_DIR` | see `.env.example` | Infrastructure |
 
 ## API
@@ -68,6 +74,7 @@ All endpoints except `/health` require `X-API-Key`. See the **[API reference](do
 | `PATCH /invoices/{id}` | Correct fields and line items, add a note, approve or revoke. Re-validates and re-runs cross-checks. |
 | `GET /search?q=&mode=keyword\|semantic\|hybrid` | Search invoices and page text |
 | `GET /stats`, `GET /health` | Dashboard counters, health |
+| `GET /metrics` | Prometheus metrics (no API key; counts only) |
 
 ```bash
 KEY=change-me
@@ -117,6 +124,7 @@ backend/
   scripts/          live end-to-end and edge-case checks
   eval/             dataset generator, evaluation harness, results
 frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
+monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
 docs/               architecture, evaluation, testing, AI disclosure, walkthrough
 ```
 

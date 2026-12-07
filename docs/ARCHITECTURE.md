@@ -30,11 +30,48 @@ flowchart LR
 
 All ports are bound to `127.0.0.1` only.
 
+## Monitoring
+
+Prometheus scrapes the API's `/metrics`, node-exporter (VM usage) and a small container exporter. Grafana shows them on a ready-made dashboard. Worker counters (Gemini calls, documents processed) go through Redis, because RQ forks a process per job. See [MONITORING.md](MONITORING.md).
+
+## Upload guardrails
+
+Every uploaded file passes three checks before it is stored and queued, so a file that can't be processed is refused at once with its reason, instead of failing later in a worker.
+
+**Unsupported files** (`app/extraction/filetypes.py`), checked first:
+
+- *By name*: only `.pdf .jpg .jpeg .png .tif .tiff .xlsx .xls .csv` are accepted. Other extensions get what the file is and what to do, e.g. "`.heic` files (an iPhone HEIC photo) aren't supported. Export it as JPEG…". The web app applies the same rule before uploading, since drag and drop ignores the file input's `accept` list.
+- *By content*, whatever the name: the first 4 KB (and, for ZIP and OLE containers, the parts inside) are matched against formats that must never be processed. Refused: Windows/Linux/macOS programs, scripts (`#!`), HTML, SVG, XML, RTF, PostScript and email files, GIF/BMP/WebP/HEIC/AVIF/JPEG 2000 images, videos, ZIP/RAR/7z/gzip archives, Word/PowerPoint/OpenDocument files, `.xlsb`, workbooks with macros (`vbaProject.bin`, `_VBA_PROJECT`), password-protected Office files (`EncryptedPackage`) and Outlook `.msg` files. Without this, a text file named `.csv` (an HTML page, a shell script) was parsed as CSV, and a `.doc` or password-protected workbook named `.xls` was reported as "corrupted".
+- Content that matches nothing says so: "The file's content is not a PDF, although its name ends in .pdf."
+- A supported file under another supported name (a PDF named `.png`) is processed as what it is, with a warning.
+
+**Integrity** (`app/extraction/integrity.py`): the file is opened as what its bytes say it is.
+
+| Type | Refused when |
+|---|---|
+| PDF | it can't be opened, is password-protected, has no pages, or its first/last page can't be read. A truncated file MuPDF can repair is accepted with a warning. |
+| JPG / PNG / TIFF | the structure check (`verify`) or decoding every frame fails (truncated, damaged), or it has too many pixels |
+| XLSX | it is not a valid ZIP, a part fails its CRC check, it has no `xl/workbook.xml` (e.g. a renamed `.docx`), or openpyxl can't open it |
+| XLS / CSV | xlrd can't open it; the CSV contains binary data, can't be parsed or has no data rows |
+
+**Image quality** (`app/extraction/quality.py`, OpenCV): each image, TIFF frame and OCR'd PDF page is scaled to 1000 px on its long side and measured.
+
+| Measure | Unusable | Poor | Good scans in the eval set |
+|---|---|---|---|
+| Edge strength (99.5th percentile of the Sobel gradient) | < 15 blank; < 40 writing invisible | < 180 low contrast | 327 – 668 |
+| Sharpness (variance of the Laplacian) | < 3 with edges < 160 | < 50 blurry | 94 – 1256 |
+| Brightness (mean grey) | < 25 | < 80 too dark | 163 – 255 |
+| Size | < 0.06 MP | < 0.25 MP | ≥ 0.49 MP |
+
+The grey-level spread is not used for contrast: a clean, sparse page scores like a washed-out one. Thresholds come from the evaluation images and damaged copies of them; the two deliberately poor photos grade `poor` (sharpness 12–14), every other image `good`.
+
+What a grade does: an uploaded image that is blank or unusable is **refused**, with the reasons; a multi-page TIFF only if no page is readable. `poor` images are **accepted with a warning** in the upload response, and every invoice on a poor or unusable page gets `IMAGE_QUALITY` (error), so it goes to review. Blank pages (e.g. separators in a scanned PDF) are skipped: no OCR, no Gemini call.
+
 ## Processing pipeline
 
 ```mermaid
 flowchart TD
-    UP["POST /documents"] --> V{"extension allowed,<br/>size ≤ 50 MB, not empty,<br/>magic bytes match?"}
+    UP["POST /documents"] --> V{"extension allowed, size ≤ 50 MB,<br/>magic bytes match, file opens intact,<br/>image readable (OpenCV grade)?"}
     V -- no --> REJ["rejected at upload<br/>(clear message)"]
     V -- yes --> Q["stored + sha256<br/>status = queued<br/>job enqueued"]
     Q --> L["worker takes Redis lock<br/>(heartbeat every 15 s)"]
@@ -71,7 +108,8 @@ flowchart TD
 
 | Failure | What happens |
 |---|---|
-| Corrupted, password-protected, unknown or empty file | Rejected at upload, or `failed` with a readable message. No server paths leak. |
+| Corrupted, password-protected, unknown or empty file | Refused at upload by the integrity check (`app/extraction/integrity.py`), with a readable reason; nothing is stored or queued. A truncated PDF that MuPDF can repair is accepted with a warning and flagged `SOURCE_FILE_DAMAGED`. No server paths leak. |
+| Unreadable or poor image | Graded by OpenCV (`app/extraction/quality.py`) at upload and again for every OCR'd page. Unreadable images are refused at upload; poor ones are accepted with a warning and their invoices get `IMAGE_QUALITY` (error). Blank pages are neither OCR'd nor sent to Gemini. |
 | PDF damaged but repairable (e.g. truncated download) | MuPDF repairs it. The invoices are kept but get `SOURCE_FILE_DAMAGED` (error), so a person checks them. |
 | Any AI/API failure, as seen by users | Users see only "Processing failed" (documents) or "Semantic search failed" (search). Quota, status codes and model details are written to the server log, never to API responses or the processing history. Bad-file reasons such as "PDF is password-protected" are still shown, because they help the user. |
 | Gemini error, timeout (120 s) or rate limit | Up to 5 attempts with exponential backoff and jitter, then an RQ retry (2×, after 10 s and 60 s; the document shows `queued` meanwhile and Reprocess is refused), then `failed`. **Reprocess** and **Reprocess all failed** re-run it. |
@@ -191,6 +229,7 @@ Every correction stores before and after values plus the note in `processing_eve
 | `NOT_FOUND_IN_SOURCE` | error | Extracted value does not appear in the document (possible hallucination) |
 | `SOURCE_FILE_DAMAGED` | error | File was repaired; content may be incomplete |
 | `READ_FROM_IMAGE` | info, or error below 0.6 OCR confidence | Values read by vision from a poor scan |
+| `IMAGE_QUALITY` | error | A page under the invoice is a poor or unreadable image (blurry, dark, faint, low resolution) |
 | `DUPLICATE_INVOICE` | error | Same invoice number and supplier in another document |
 | `CROSS_MISMATCH` | error | Same invoice elsewhere with different values |
 | `CROSS_VERIFIED` | info | Matching invoice elsewhere agrees |

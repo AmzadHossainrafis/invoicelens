@@ -3,22 +3,25 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_session
-from ..extraction import ExtractionError, detect_type
+from ..extraction import ExtractionError
+from ..extraction.filetypes import SUPPORTED_EXT, extension_message
+from ..extraction.integrity import check_file
 from ..extraction.render import PageOutOfRange, render_page
 from ..models import Document, Invoice, ProcessingEvent, ValidationIssue
 from ..jobs import is_running, new_job_id
 from ..tasks import enqueue_document
+from ..metrics import UPLOADS_REFUSED, refusal_reason
 from .common import doc_summary, get_or_404, invoice_out, require_api_key
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["documents"])
 
-ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".xlsx", ".xls", ".csv"}
 MEDIA = {"pdf": "application/pdf", "csv": "text/csv", "xls": "application/vnd.ms-excel",
          "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
 MAX_FILES_PER_REQUEST = 100
@@ -50,26 +53,31 @@ async def upload_documents(files: list[UploadFile], session: Session = Depends(g
     results = []
     for f in files:
         name = Path(f.filename or "upload").name[:255]
-        if Path(name).suffix.lower() not in ALLOWED_EXT:
-            results.append({"filename": name, "error": "Unsupported file extension"})
+        if Path(name).suffix.lower() not in SUPPORTED_EXT:  # guardrail 1: by name, before saving
+            results.append({"filename": name, "error": extension_message(name)})
+            UPLOADS_REFUSED.labels("unsupported_type").inc()
             continue
         dest, size, sha = await _save_upload(f)
         try:
-            kind = detect_type(dest)
+            # guardrails: corrupted, password-protected and unreadable files are refused here,
+            # before anything is stored or queued (CPU work: kept off the event loop)
+            check = await run_in_threadpool(check_file, dest)
         except ExtractionError as e:
             dest.unlink(missing_ok=True)
             results.append({"filename": name, "error": str(e).replace(dest.name, name)})
+            UPLOADS_REFUSED.labels(refusal_reason(str(e))).inc()
             continue
         dup = session.scalar(select(Document.id).where(Document.sha256 == sha).limit(1))
-        doc = Document(filename=name, stored_path=str(dest), file_type=kind, size_bytes=size, sha256=sha)
+        doc = Document(filename=name, stored_path=str(dest), file_type=check.kind, size_bytes=size, sha256=sha)
         session.add(doc)
         session.flush()
-        session.add(ProcessingEvent(document_id=doc.id, event="uploaded",
-                                    detail={"duplicate_of": dup} if dup else None))
+        detail = {k: v for k, v in {"duplicate_of": dup, "warnings": check.warnings,
+                                    "image_quality": check.image_quality}.items() if v}
+        session.add(ProcessingEvent(document_id=doc.id, event="uploaded", detail=detail or None))
         doc.job_id = new_job_id(doc.id)
         session.commit()
         enqueue_document(doc.id, doc.job_id)
-        results.append({**doc_summary(doc), "duplicate_file_of": dup})
+        results.append({**doc_summary(doc), "duplicate_file_of": dup, "warnings": check.warnings})
     return {"documents": results}
 
 
@@ -98,7 +106,7 @@ def get_document(doc_id: str, include_text: bool = False, session: Session = Dep
     doc = get_or_404(session, Document, doc_id, "Document")
     out = doc_summary(doc)
     out["pages"] = [{"page_no": p.page_no, "label": p.label, "method": p.method,
-                     "ocr_confidence": p.ocr_confidence,
+                     "ocr_confidence": p.ocr_confidence, "quality": p.quality,
                      **({"text": p.text, "tables": p.tables} if include_text else {})}
                     for p in doc.pages]
     out["invoices"] = [invoice_out(i) for i in doc.invoices]

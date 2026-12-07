@@ -147,18 +147,17 @@ def main():
     check("PDF↔PDF: duplicate invoice flagged", "DUPLICATE_INVOICE" in codes(inv("dup", "INV-2024-0101")))
     check("Scan↔Excel: mismatch flagged", "CROSS_MISMATCH" in codes(s))
 
-    # ---------- failures ----------
-    for name, why in [("truncated.pdf", "corrupted"), ("locked.pdf", "password")]:
-        d = done[name]
-        check(f"Corrupted/unsupported ({why}) fails cleanly", d["status"] == "failed" and d["error"], d["error"])
-        check(f"Error for {why} file doesn't leak server paths", "/data/" not in d["error"]
-              and d["id"] not in d["error"])
+    # ---------- failures: refused at upload by the integrity guardrail ----------
+    for name, why in [("truncated.pdf", "Corrupted PDF"), ("locked.pdf", "password-protected")]:
+        u = uploaded[name]
+        check(f"{why} file refused at upload", "id" not in u and why in u.get("error", ""), u.get("error"))
+        check(f"Refusal of {name} doesn't leak server paths", "/data/" not in u.get("error", ""))
 
     # ---------- reprocess ----------
-    r = c.post(f"{API}/documents/{done['truncated.pdf']['id']}/reprocess", headers=KEY)
-    d = wait(c, done["truncated.pdf"]["id"])
-    check("Reprocess failed job", r.status_code == 202 and d["attempts"] == 2 and d["status"] == "failed",
-          f"attempts={d['attempts']}")
+    r = c.post(f"{API}/documents/{ids['invoices.csv']}/reprocess", headers=KEY)
+    d = wait(c, ids["invoices.csv"])
+    check("Reprocess a finished document", r.status_code == 202 and d["attempts"] == 2
+          and d["status"] == done["invoices.csv"]["status"], f"attempts={d['attempts']}")
     r = c.post(f"{API}/documents/{a['id']}/reprocess", headers=KEY)
     a2 = wait(c, a["id"])
     check("Reprocess successful doc is idempotent (no duplicated invoices/issues)",

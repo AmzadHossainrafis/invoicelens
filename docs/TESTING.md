@@ -4,7 +4,7 @@ Five layers, from fast and isolated to slow and real:
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 126 | **126 passed** (final code) |
+| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 232 | **232 passed** (final code) |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright) | real | 15 checks | **15/15** (see note) |
@@ -36,7 +36,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 
 ## What each suite checks
 
-### pytest (126 tests, about 25 s)
+### pytest (232 tests, about 45 s)
 
 | File | Tests | Focus |
 |---|---|---|
@@ -44,7 +44,10 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 | `test_ai_extraction.py` | 28 | Grounding catches invented values. Missing values stay null. Blank pages skip the LLM. Chunking and merging of invoices split across chunks. Page clamping. Number parsing (US/EU, parentheses, NaN). Spreadsheet mapping: synonyms, LLM fallback, a hallucinated column ignored. Vision routing (auto/always/off). Vision confidence caps. Very-poor-image reads flagged. Thread-safe client creation. Daily-quota fail-fast versus per-minute retry. |
 | `test_validation.py` | 18 | Each rule, the absolute tolerance on large invoices, many rounded lines, review flag logic |
 | `test_crosscheck.py` | 8 | Duplicates (each pair recorded once, also inside one file), mismatches with both values named, verified matches, small differences on large amounts, approvals that survive re-validation |
-| `test_api.py` | 45 | Auth, upload limits and rejections, path-leak checks, list/filter/sort, corrections with history (NaN, Infinity and out-of-range amounts rejected with 422), approve/revoke, reprocess and reprocess-failed (refused while a run or a scheduled retry is pending), search modes, escaping of `%` and `_` |
+| `test_api.py` | 48 | Auth, upload guardrails (unsupported, corrupted and blank files refused and deleted, poor photo accepted with a warning), upload limits and rejections, path-leak checks, list/filter/sort, corrections with history (NaN, Infinity and out-of-range amounts rejected with 422), approve/revoke, reprocess and reprocess-failed (refused while a run or a scheduled retry is pending), search modes, escaping of `%` and `_` |
+| `test_filetypes.py` | 40 | Unsupported files refused by content whatever their name: programs, scripts, HTML/SVG/XML/RTF/email named `.csv` or `.png`, GIF/BMP/WebP/HEIC/AVIF images, videos, archives, Word/PowerPoint/OpenDocument/`.xlsb` in ZIPs, macro-enabled workbooks, `.doc`/`.ppt`/`.msg`/password-protected files in OLE containers. Advice by extension. A PDF named `.png` accepted with a warning. Every valid evaluation file still passes. |
+| `test_guardrails.py` | 46 | Image-quality grades of the evaluation images (calibration anchors) and of 10 kinds of damaged copy. Integrity check: password, truncated, garbage and repairable PDFs; truncated PNG/JPEG; broken, renamed and CRC-damaged XLSX; binary and empty CSV. Blank pages skip OCR and Gemini. `IMAGE_QUALITY` reaches the invoice, sends it to review and survives a correction. |
+| `test_metrics.py` | 17 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
 | `test_recovery.py` | 9 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps. |
 
 ### e2e_check.py (34 checks, about 75 s)
@@ -52,7 +55,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 - **Security and upload:** no key gives 401, unknown id gives 404, `.exe` refused, fake PDF refused, same file twice detected, empty file refused.
 - **Extraction:** a digital PDF with 2 invoices and a blank page, field values. A scanned JPG through OCR. A planted wrong total is caught. A 2-page TIFF, CSV, and a 2-sheet XLSX ledger.
 - **Cross-checks:** PDF↔Excel verified, PDF↔Excel mismatch, PDF↔PDF duplicate, scan↔Excel mismatch.
-- **Failure:** truncated and password-protected PDFs fail cleanly, without leaking paths. Reprocess works, and reprocessing is idempotent.
+- **Failure:** truncated and password-protected PDFs are refused at upload, without leaking paths. Reprocess works, and reprocessing is idempotent.
 - **Scale:** a 60-page PDF with 30 two-page invoices, all found with correct totals (28–47 s).
 - **Search:** keyword by invoice number and by page text, semantic with words not in the document, hybrid.
 - **Corrections:** fixing a total clears `TOTAL_MISMATCH` and `CROSS_MISMATCH`, re-verifies the ledger row and records history. Stats endpoint.

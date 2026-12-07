@@ -77,6 +77,8 @@ export interface Page {
   label: string | null;
   method: "text" | "ocr" | "table" | "error";
   ocr_confidence: number | null;
+  /** Image-quality grade of a scanned page or photo (OpenCV guardrail). */
+  quality?: { grade: "good" | "poor" | "unusable" | "blank"; problems: string[] } | null;
   text?: string;
   tables?: { columns: string[]; rows: Record<string, unknown>[] }[] | null;
 }
@@ -144,7 +146,7 @@ export function qs(params: Record<string, string | number | boolean | null | und
 export function uploadFiles(
   files: File[],
   onProgress: (fraction: number) => void,
-): Promise<{ documents: (DocSummary & { error?: string; duplicate_file_of?: string | null })[] }> {
+): Promise<{ documents: (DocSummary & { error?: string; duplicate_file_of?: string | null; warnings?: string[] })[] }> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f, f.name));

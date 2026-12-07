@@ -38,7 +38,7 @@ Show the README top and the architecture diagram in `docs/ARCHITECTURE.md`.
 
 1. Documents page: drag in all the prepared files at once.
 2. Point at the upload progress bar, then the status badges moving `queued → processing → extracting fields → completed / needs review` without reloading.
-3. Point at the corrupt files: refused at upload or `failed` with a readable reason, and the truncated PDF processed but flagged as damaged.
+3. Point at the corrupt files: refused at upload with a readable reason, and the truncated PDF accepted with a warning and flagged as damaged. The two poor photos are accepted with an image-quality warning and their invoices carry `IMAGE_QUALITY`.
 
 **Say:** "Upload returns immediately. Two background workers do the processing, so the API never blocks. A file is checked by its content, not just its extension: a file whose bytes don't match its name is refused. A broken file fails with a clear message and doesn't affect the others."
 

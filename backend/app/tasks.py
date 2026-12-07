@@ -23,6 +23,7 @@ from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm
                                     refresh_review_flags)
 from .validation.service import lock, resync_doc_status
 from .jobs import DocumentLock, enqueue, new_job_id
+from .metrics import count
 
 log = logging.getLogger("invoicelens.tasks")
 # What users see when processing fails for any reason other than a bad file. AI/API error details
@@ -55,7 +56,8 @@ def _extract_pages(session, doc: Document) -> list[DocumentPage]:
     for page in extract(doc.stored_path):
         row = DocumentPage(document_id=doc.id, page_no=page.page_no, label=page.label,
                            text=page.text, method=page.method,
-                           ocr_confidence=page.ocr_confidence, tables=page.tables)
+                           ocr_confidence=page.ocr_confidence, tables=page.tables,
+                           quality=page.quality)
         session.add(row)
         pages.append(row)
         count += 1
@@ -66,13 +68,37 @@ def _extract_pages(session, doc: Document) -> list[DocumentPage]:
     failed = [p.page_no for p in pages if p.method == "error"]
     if failed:
         _log(session, doc, "page_errors", pages=failed[:100], count=len(failed))
+    bad = [{"page": p.page_no, "grade": p.quality["grade"], "problems": p.quality["problems"]}
+           for p in pages if p.quality and p.quality.get("grade") in ("poor", "unusable")]
+    if bad:
+        _log(session, doc, "image_quality", pages=bad[:100], count=len(bad))
     session.commit()
     return pages
 
 
+def _blank(p: DocumentPage) -> bool:
+    return (getattr(p, "quality", None) or {}).get("grade") == "blank"
+
+
+def _scanned(pages: list[DocumentPage]) -> list[DocumentPage]:
+    """OCR'd pages worth reading; blank pages (no writing at all) never go to Gemini."""
+    return [p for p in pages if p.method == "ocr" and not _blank(p)]
+
+
+def _quality_problems(inv: dict, by_no: dict[int, DocumentPage]) -> list[dict]:
+    """Poor or unreadable page images under this invoice (IMAGE_QUALITY in validation)."""
+    first = inv.get("page_start") or 0
+    out = []
+    for n in range(first, (inv.get("page_end") or first) + 1):
+        q = getattr(by_no.get(n), "quality", None)
+        if q and q.get("grade") in ("poor", "unusable"):
+            out.append({"page": n, "grade": q["grade"], "problems": q["problems"]})
+    return out
+
+
 def _vision_pages(pages: list[DocumentPage]) -> list[int]:
     """Scanned pages whose OCR is too unreliable to extract from: Gemini reads the image instead."""
-    ocr = [p for p in pages if p.method == "ocr"]
+    ocr = _scanned(pages)
     if settings.vision_mode == "off" or not ocr:
         return []
     if settings.vision_mode != "always":
@@ -97,7 +123,7 @@ def _ai_extract(doc: Document, pages: list[DocumentPage]) -> list[dict]:
     invoices = extract_invoices(text_pages) if text_pages else []
     if settings.vision_mode == "auto" and not vision and not invoices:
         # OCR text looked fine but no invoice was found in it: let vision look at the scans once
-        vision = [p.page_no for p in pages if p.method == "ocr"][: settings.vision_max_pages]
+        vision = [p.page_no for p in _scanned(pages)][: settings.vision_max_pages]
     if vision:
         invoices += _run_vision(doc, pages, vision)
     for p in pages:
@@ -107,6 +133,10 @@ def _ai_extract(doc: Document, pages: list[DocumentPage]) -> list[dict]:
     if any(p.label == "REPAIRED" for p in pages):
         for inv in invoices:
             inv["source_damaged"] = True
+    by_no = {p.page_no: p for p in pages}
+    for inv in invoices:
+        if problems := _quality_problems(inv, by_no):
+            inv["image_quality"] = problems
     return sorted(invoices, key=lambda i: (i.get("page_start") or 0))
 
 
@@ -225,6 +255,8 @@ def process_document(doc_id: str) -> None:
         else:
             final = "needs_review" if any(i.needs_review for i in invoices) else "completed"
         _set_status(session, doc, final, invoices=len(invoices), ms=doc.processing_ms)
+        count("documents_processed", status=final, file_type=doc.file_type)
+        count("invoices_extracted", len(invoices))
 
     except ExtractionError as e:
         # bad file (corrupted, password-protected...): retrying won't help, and the reason
@@ -233,6 +265,7 @@ def process_document(doc_id: str) -> None:
         doc = session.get(Document, doc_id)
         doc.error = _safe_error(e, doc)
         _set_status(session, doc, "failed", error=doc.error, retryable=False)
+        count("documents_processed", status="failed", file_type=doc.file_type)
     except QuotaExhausted:
         # quota resets in hours: retrying now won't help; the user re-runs it with Reprocess
         log.exception("document %s: AI quota exhausted", doc_id)
@@ -240,6 +273,7 @@ def process_document(doc_id: str) -> None:
         doc = session.get(Document, doc_id)
         doc.error = FAILED_MSG
         _set_status(session, doc, "failed", error=FAILED_MSG, retryable=False)
+        count("documents_processed", status="failed", file_type=doc.file_type)
     except Exception:
         # LLM outage, DB error, OCR crash...: details to the log only; let RQ retry
         log.exception("document %s: processing failed", doc_id)
@@ -252,6 +286,7 @@ def process_document(doc_id: str) -> None:
         else:
             doc.error = FAILED_MSG
             _set_status(session, doc, "failed", error=FAILED_MSG, retryable=True)
+            count("documents_processed", status="failed", file_type=doc.file_type)
         raise
     finally:
         doc_lock.release()

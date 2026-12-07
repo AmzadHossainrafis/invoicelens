@@ -14,7 +14,7 @@ The InvoiceLens REST API lets a client upload financial documents, follow their 
 4. [Documents](#documents)
 5. [Invoices](#invoices)
 6. [Search](#search)
-7. [Stats and health](#stats-and-health)
+7. [Stats, health and metrics](#stats-health-and-metrics)
 8. [Objects](#objects)
 9. [Validation issue codes](#validation-issue-codes)
 10. [Errors](#errors)
@@ -22,7 +22,7 @@ The InvoiceLens REST API lets a client upload financial documents, follow their 
 
 ## Authentication
 
-Every endpoint except `GET /health` needs the API key in a header:
+Every endpoint except `GET /health` and `GET /metrics` needs the API key in a header:
 
 ```
 X-API-Key: <API_KEY from .env>
@@ -73,7 +73,7 @@ queued → processing → extracting_fields → completed
 | `failed` | Could not be processed. The `error` field explains why. |
 
 The `error` field on a failed document says one of two things:
-- **A problem with the file**, which the user can act on, e.g. `"PDF is password-protected"` or `"Corrupted or unreadable XLSX: File is not a zip file"`.
+- **A problem with the file**, which the user can act on. Most such files are refused at upload (see below); a file that only fails in the worker shows a reason such as `"No invoice or receipt found in this document"`.
 - **Any other failure** (AI service, quota, internal): just `"Processing failed"`. The details are written to the server log only. Use **reprocess** to try again.
 
 ---
@@ -107,17 +107,21 @@ curl -H "X-API-Key: $KEY" -F "files=@ledger.csv" $B/documents
       "size_bytes": 198,
       "created_at": "2026-12-06T14:32:12.578249+00:00",
       "updated_at": "2026-12-06T14:32:12.578249+00:00",
-      "duplicate_file_of": null
+      "duplicate_file_of": null,
+      "warnings": []
     }
   ]
 }
 ```
 
 - `duplicate_file_of` is the id of an earlier document with byte-identical content, if any. The file is still processed, and the invoice-level duplicate check flags it.
+- `warnings` lists problems that don't stop processing, e.g. `"Image is poor quality (blurry or out of focus): its invoices will need review"` or a PDF that had to be repaired.
+- Unsupported files are refused with what they are and what to do instead, by extension (`".docx files (a Word document) aren't supported. Save or print it as PDF and upload the PDF."`) or by content, whatever the name (`"This file is a web page (HTML), which isn't supported. …"`, `"This file is an Excel workbook with macros, which isn't supported. …"`). A PDF named `.png` is accepted with a warning.
+- Each file is opened and verified before it is stored (upload guardrails, see [ARCHITECTURE.md](ARCHITECTURE.md#upload-guardrails)). Refused: corrupted or truncated files (`"Corrupted PDF: the file can't be opened"`, `"Corrupted image: the file is incomplete or damaged"`), `"PDF is password-protected: …"`, `"Not an Excel workbook: …"`, `"Not a text CSV: …"`, and images that are blank or unreadable (`"The image can't be read: too blurry to read. Take a new photo or scan and upload it again"`).
 - A file that is rejected does not fail the whole request. It appears in the list with an `error` and no `id`:
 
 ```json
-{"documents": [{"filename": "a.exe", "error": "Unsupported file extension"}]}
+{"documents": [{"filename": "a.exe", "error": ".exe files (a program) aren't supported. Programs and scripts are never accepted."}]}
 ```
 
 Other rejections: `"File is empty"`, `"Unsupported or unrecognised file type: fake.pdf"`.
@@ -478,7 +482,7 @@ curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs&mode=keyword&limit=2"
 
 ---
 
-## Stats and health
+## Stats, health and metrics
 
 ### `GET /stats`
 
@@ -496,6 +500,16 @@ curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs&mode=keyword&limit=2"
 ### `GET /health`
 
 No key needed. Returns `{"status": "ok"}`.
+
+### `GET /metrics`
+
+No key needed, so Prometheus can scrape it. Returns Prometheus text format: endpoint hit counts and latency, refused uploads, Gemini calls, documents processed, queue, workers and documents by status. It contains only counts and timings, never document content, file names or ids. It is not counted in the endpoint hit counts, and neither is `/health`. See [MONITORING.md](MONITORING.md).
+
+```
+invoicelens_http_requests_total{method="GET",route="/documents/{doc_id}",status="200"} 42.0
+invoicelens_queue_jobs{state="queued"} 0.0
+invoicelens_workers 2.0
+```
 
 ---
 
@@ -523,7 +537,8 @@ No key needed. Returns `{"status": "ok"}`.
 | `page_no` | int | 1-based; the sheet index for spreadsheets |
 | `label` | string \| null | Sheet name; `REPAIRED` for a damaged PDF that was repaired; `page error: …` if that page could not be read |
 | `method` | string | `text` (PDF text layer), `ocr`, `table` (spreadsheet), `error` |
-| `ocr_confidence` | number \| null | 0–1, for OCR pages |
+| `ocr_confidence` | number \| null | 0–1, for OCR pages; null for blank pages |
+| `quality` | object \| null | For images and scanned pages: `grade` (`good`, `poor`, `unusable`, `blank`), `problems` (plain-language reasons) and `metrics` (OpenCV measurements) |
 | `text`, `tables` | | Only with `include_text=true` |
 
 ### Invoice summary
@@ -587,6 +602,7 @@ All [Invoice summary](#invoice-summary) fields, plus:
 | `NOT_FOUND_IN_SOURCE` | error | Extracted value does not appear in the document: possibly invented |
 | `SOURCE_FILE_DAMAGED` | error | The file was damaged and repaired; content may be incomplete |
 | `READ_FROM_IMAGE` | info; error for very poor scans | Values read from the page image because OCR quality was low |
+| `IMAGE_QUALITY` | error | A page under the invoice is a poor or unreadable image (blurry, dark, faint, low resolution) |
 | `DUPLICATE_INVOICE` | error | Same invoice number and supplier in another document |
 | `CROSS_MISMATCH` | error | The same invoice in another document has different values (both are named) |
 | `CROSS_VERIFIED` | info | The same invoice in another document agrees |

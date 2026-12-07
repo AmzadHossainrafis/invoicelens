@@ -1,5 +1,6 @@
 """Point the app at a separate test database before anything imports app.db."""
 import os
+import re
 
 import psycopg
 import pytest
@@ -7,6 +8,8 @@ import pytest
 BASE = os.environ.get("DATABASE_URL", "postgresql+psycopg://invoicelens:invoicelens@db:5432/invoicelens")
 TEST_URL = BASE.rsplit("/", 1)[0] + "/invoicelens_test"
 os.environ["DATABASE_URL"] = TEST_URL
+# a separate Redis database too: test metrics counters, locks and jobs must never mix with the app's
+os.environ["REDIS_URL"] = re.sub(r"(/\d*)?$", "/15", os.environ.get("REDIS_URL", "redis://redis:6379/0"), count=1)
 
 
 def _db_available() -> bool:

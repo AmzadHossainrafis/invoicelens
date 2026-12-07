@@ -30,6 +30,7 @@ export default function DocumentPage() {
   const busy = BUSY.includes(d.status);
   const ocrPages = d.pages.filter((p) => p.method === "ocr");
   const errorPages = d.pages.filter((p) => p.method === "error");
+  const poorPages = d.pages.filter((p) => p.quality && (p.quality.grade === "poor" || p.quality.grade === "unusable"));
 
   return (
     <>
@@ -57,6 +58,14 @@ export default function DocumentPage() {
       {errorPages.length > 0 && (
         <div className="alert alert-warn">
           {errorPages.length} page(s) could not be read: {errorPages.map((p) => p.page_no).join(", ")}
+        </div>
+      )}
+
+      {poorPages.length > 0 && (
+        <div className="alert alert-warn">
+          Image quality: {poorPages.map((p) => `page ${p.page_no} ${p.quality!.grade === "unusable"
+            ? "looks unreadable" : "is poor"} (${p.quality!.problems.join("; ")})`).join(". ")}.
+          {" "}Invoices on these pages need review.
         </div>
       )}
 

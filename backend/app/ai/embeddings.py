@@ -3,6 +3,7 @@ import random
 import time
 
 from ..config import settings
+from ..metrics import count
 from .llm import LLMError, client
 
 DIM = 768
@@ -54,9 +55,11 @@ def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list
                 r = client().models.embed_content(model=settings.gemini_embed_model,
                                                   contents=batch, config=cfg)
                 out += [e.values for e in r.embeddings]
+                count("gemini_requests", kind="embed", outcome="ok")
                 break
             except errors.APIError as e:
                 code = getattr(e, "code", None)
+                count("gemini_requests", kind="embed", outcome="rate_limited" if code == 429 else "api_error")
                 if code == 429:
                     if attempt == 0:  # a per-minute limit often clears in seconds: one quick retry
                         time.sleep(3 + random.random())

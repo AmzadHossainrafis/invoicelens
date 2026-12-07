@@ -141,6 +141,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; }
 .upload-results { list-style: none; padding: 0; margin: 12px 0 0; font-size: 13px; }
 .upload-results li { padding: 3px 0; }
 .upload-results .ok span { color: var(--ok); } .upload-results .bad { color: var(--bad); }
+.upload-results .warn { color: var(--warn); }
 
 /* review screen */
 .review { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }

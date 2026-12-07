@@ -6,6 +6,7 @@ import fitz  # PyMuPDF
 from PIL import Image
 
 from .ocr import ocr_image
+from .quality import assess
 from .router import ExtractedPage, ExtractionError
 
 MIN_TEXT_CHARS = 40  # fewer real characters than this on a page = treat as scanned
@@ -60,8 +61,14 @@ def extract_pdf(path: str | Path) -> Iterator[ExtractedPage]:
                     continue
                 pix = page.get_pixmap(dpi=OCR_DPI, colorspace=fitz.csGRAY)
                 img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+                q = assess(img)
+                if q.grade == "blank":  # e.g. a separator page: nothing to OCR or send to Gemini
+                    yield ExtractedPage(page_no=i + 1, text="", method="ocr", ocr_confidence=None,
+                                        label=label, quality=q.to_dict())
+                    continue
                 ocr_text, conf = ocr_image(img)
-                yield ExtractedPage(page_no=i + 1, text=ocr_text, method="ocr", ocr_confidence=conf, label=label)
+                yield ExtractedPage(page_no=i + 1, text=ocr_text, method="ocr", ocr_confidence=conf,
+                                    label=label, quality=q.to_dict())
             except Exception as e:
                 # one broken page must not kill a 1000-page document
                 yield ExtractedPage(page_no=i + 1, text="", method="error",

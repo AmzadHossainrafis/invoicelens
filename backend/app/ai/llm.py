@@ -6,6 +6,7 @@ import threading
 import time
 
 from ..config import settings
+from ..metrics import count
 
 _client = None
 _client_lock = threading.Lock()
@@ -81,6 +82,7 @@ def generate_json(prompt, schema: dict, max_retries: int = 5) -> dict:
     import httpx
     from google.genai import errors
 
+    kind = "extract" if isinstance(prompt, str) else "vision"
     for attempt in range(max_retries):
         last = attempt == max_retries - 1
         try:
@@ -88,21 +90,28 @@ def generate_json(prompt, schema: dict, max_retries: int = 5) -> dict:
                 model=settings.gemini_model, contents=prompt, config=_config(schema))
             if not resp.text:
                 raise LLMError("Gemini returned an empty response")
-            return json.loads(resp.text)
+            out = json.loads(resp.text)
+            count("gemini_requests", kind=kind, outcome="ok")
+            return out
         except errors.APIError as e:
             code = getattr(e, "code", None)
+            count("gemini_requests", kind=kind, outcome="rate_limited" if code == 429 else "api_error")
             if code == 429 and (wait := quota_retry_seconds(e) or 0) > LONG_QUOTA_WAIT_S:
+                count("gemini_requests", kind=kind, outcome="quota_exhausted")
                 raise QuotaExhausted(_quota_message(wait)) from e
             if code in RETRYABLE_STATUS and not last:
                 _backoff(attempt, f"Gemini {code}")
                 continue
             raise LLMError(f"Gemini API error {code}: {(getattr(e, 'message', None) or str(e))[:300]}") from e
         except (httpx.TimeoutException, httpx.TransportError) as e:
+            count("gemini_requests", kind=kind,
+                  outcome="timeout" if isinstance(e, httpx.TimeoutException) else "network_error")
             if not last:
                 _backoff(attempt, f"Gemini network error ({type(e).__name__})")
                 continue
             raise LLMError(f"Gemini unreachable: {type(e).__name__}") from e
         except (json.JSONDecodeError, LLMError) as e:
+            count("gemini_requests", kind=kind, outcome="invalid_response")
             if not last:
                 continue
             raise LLMError(f"Gemini returned invalid JSON: {e}") from e

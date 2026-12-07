@@ -7,6 +7,7 @@ import numpy as np
 import pytesseract
 from PIL import Image, ImageSequence, UnidentifiedImageError
 
+from .quality import assess
 from .router import ExtractedPage, ExtractionError
 
 MIN_WIDTH = 1600  # upscale small images: Tesseract is much better at ~300 DPI
@@ -59,5 +60,10 @@ def extract_image(path: str | Path) -> Iterator[ExtractedPage]:
     except (UnidentifiedImageError, OSError) as e:
         raise ExtractionError(f"Corrupted or unreadable image: {e}") from e
     for i, frame in enumerate(ImageSequence.Iterator(img), start=1):
-        text, conf = ocr_image(frame.copy())
-        yield ExtractedPage(page_no=i, text=text, method="ocr", ocr_confidence=conf)
+        frame = frame.copy()
+        q = assess(frame)
+        if q.grade == "blank":
+            yield ExtractedPage(page_no=i, text="", method="ocr", ocr_confidence=None, quality=q.to_dict())
+            continue
+        text, conf = ocr_image(frame)
+        yield ExtractedPage(page_no=i, text=text, method="ocr", ocr_confidence=conf, quality=q.to_dict())

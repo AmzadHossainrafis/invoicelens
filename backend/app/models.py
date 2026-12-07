@@ -63,6 +63,7 @@ class DocumentPage(Base):
     method: Mapped[str] = mapped_column(String(16))  # text / ocr / table
     ocr_confidence: Mapped[float | None] = mapped_column(Float)
     tables: Mapped[list | None] = mapped_column(JSON)  # spreadsheet rows
+    quality: Mapped[dict | None] = mapped_column(JSON)  # image-quality grade of scanned pages
     embedding = mapped_column(Vector(EMBED_DIM), nullable=True)
     # + tsv (generated tsvector column for full-text search), created in db.init_db
 

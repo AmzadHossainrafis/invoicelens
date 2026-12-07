@@ -16,6 +16,7 @@ class ExtractedPage:
     ocr_confidence: float | None = None
     label: str | None = None
     tables: list | None = field(default=None)
+    quality: dict | None = None  # image-quality grade of a page image (see quality.py)
 
 
 SUPPORTED = {"pdf", "image", "xlsx", "xls", "csv"}

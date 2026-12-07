@@ -1,0 +1,42 @@
+# Shown under Alerts in Prometheus (http://localhost:9090/alerts) and in Grafana.
+# No Alertmanager is configured, so nothing is sent anywhere.
+groups:
+  - name: invoicelens
+    rules:
+      - alert: ApiDown
+        expr: up{job="invoicelens-api"} == 0
+        for: 1m
+        annotations: {summary: "The InvoiceLens API is not answering /metrics"}
+      - alert: DependencyDown
+        expr: invoicelens_dependency_up == 0
+        for: 1m
+        annotations: {summary: "The API cannot reach {{ $labels.dependency }}"}
+      - alert: NoWorkers
+        expr: invoicelens_workers == 0
+        for: 2m
+        annotations: {summary: "No RQ worker is alive: uploads will wait forever"}
+      - alert: QueueBacklog
+        expr: sum(invoicelens_queue_jobs{state=~"queued|scheduled_retry"}) > 50
+        for: 10m
+        annotations: {summary: "More than 50 documents waiting for 10 minutes: add workers"}
+      - alert: HighErrorRate
+        expr: >
+          (sum(rate(invoicelens_http_requests_total{status=~"5.."}[5m])) or vector(0))
+          / clamp_min(sum(rate(invoicelens_http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        annotations: {summary: "More than 5% of API requests fail with a 5xx"}
+      - alert: GeminiQuotaExhausted
+        expr: increase(invoicelens_gemini_requests_total{outcome="quota_exhausted"}[15m]) > 0
+        annotations: {summary: "Gemini quota exhausted: documents fail until it resets"}
+      - alert: HostCpuHigh
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 90
+        for: 15m
+        annotations: {summary: "VM CPU above 90% for 15 minutes"}
+      - alert: HostMemoryHigh
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 10m
+        annotations: {summary: "VM memory above 90% for 10 minutes"}
+      - alert: HostDiskAlmostFull
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) > 90
+        for: 10m
+        annotations: {summary: "VM root disk above 90%"}
