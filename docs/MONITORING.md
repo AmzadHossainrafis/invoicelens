@@ -22,7 +22,7 @@ Prometheus itself ────────┘
 | Source | Service | What |
 |---|---|---|
 | API traffic | `api`, `GET /metrics` | Every request, by endpoint, method and status; duration; requests in progress; uploads refused by the guardrails |
-| Worker events | workers write counters to Redis; `/metrics` reports them | Gemini calls by kind and outcome; documents finished by status and file type; invoices extracted |
+| Worker events | workers write counters to Redis; `/metrics` reports them | Gemini calls by kind and outcome; Gemini input, output and thinking tokens; documents finished by status and file type; invoices extracted |
 | Current state | read on each scrape | Documents by status (Postgres), queue and retries (Redis), workers with a recent heartbeat, invoices needing review, Postgres/Redis reachable |
 | VM usage | `node-exporter` | CPU (by mode), memory, root disk, disk I/O, network per interface, load, uptime |
 | Containers | `container-exporter` | CPU and memory of every container |
@@ -47,6 +47,28 @@ histogram_quantile(0.95, sum by (le, route) (rate(invoicelens_http_request_durat
 sum by (kind, outcome) (increase(invoicelens_gemini_requests_total[24h]))
 ```
 
+### Gemini tokens
+
+Every Gemini call adds the token counts the API reports to `invoicelens_gemini_tokens_total{kind, type, model}`:
+
+| `type` | What | Billed as |
+|---|---|---|
+| `input` | Everything sent: prompt, page images (vision), texts to embed. Includes cached tokens | input |
+| `output` | The answer | output |
+| `thinking` | The model's reasoning; 0 while `GEMINI_THINKING_BUDGET=0` | output |
+
+- Tokens are counted as soon as a response arrives, before it is parsed. A response that turns out not to be valid JSON is still billed, so it is counted, and so are the retries that follow it. A call that fails (rate limit, timeout, server error) returns no tokens and counts none.
+- Embeddings have input tokens only. They are counted when the API reports them (the response total, or else the per-text counts). If it reports neither, nothing is counted for that call.
+- The dashboard's **Gemini tokens** row shows input, output and thinking tokens for the selected range, tokens per document, tokens per minute by type and by call, and an exact all-time total per model. The selected-range figures use Prometheus `increase()`, which estimates. To compare with the Gemini bill, use the all-time table or the raw counter.
+
+```promql
+# exact totals since counting began, per model and type
+sum by (model, type) (invoicelens_gemini_tokens_total)
+
+# tokens per finished document over the last 24 h
+sum(increase(invoicelens_gemini_tokens_total[24h])) / sum(increase(invoicelens_documents_processed_total[24h]))
+```
+
 ## Metrics reference
 
 | Metric | Type | Labels |
@@ -56,6 +78,7 @@ sum by (kind, outcome) (increase(invoicelens_gemini_requests_total[24h]))
 | `invoicelens_http_requests_in_progress` | gauge | `method` |
 | `invoicelens_uploads_refused_total` | counter | `reason`: `unsupported_type`, `corrupted`, `password_protected`, `unreadable_image`, `empty`, `other` |
 | `invoicelens_gemini_requests_total` | counter | `kind`: `extract`, `vision`, `embed`; `outcome`: `ok`, `rate_limited`, `quota_exhausted`, `api_error`, `timeout`, `network_error`, `invalid_response` |
+| `invoicelens_gemini_tokens_total` | counter | `kind`: `extract`, `vision`, `embed`; `type`: `input`, `output`, `thinking`; `model` |
 | `invoicelens_documents_processed_total` | counter | `status`: `completed`, `needs_review`, `failed`; `file_type` |
 | `invoicelens_invoices_extracted_total` | counter | |
 | `invoicelens_documents` | gauge | `status` |

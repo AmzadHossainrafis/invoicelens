@@ -18,7 +18,7 @@ AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos,
 | **Storage** | PostgreSQL with pgvector: metadata, extracted text per page, results, line items, validation issues, errors and a full processing and correction history. |
 | **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
-| **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls, queue, workers and documents by status. 9 alert rules. |
+| **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls and input/output/thinking tokens, queue, workers and documents by status. 9 alert rules. |
 | **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
 
 ## Quick start

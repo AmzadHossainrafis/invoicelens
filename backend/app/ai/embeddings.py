@@ -3,7 +3,7 @@ import random
 import time
 
 from ..config import settings
-from ..metrics import count
+from ..metrics import count, count_tokens
 from .llm import LLMError, client
 
 DIM = 768
@@ -55,6 +55,7 @@ def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list
                 r = client().models.embed_content(model=settings.gemini_embed_model,
                                                   contents=batch, config=cfg)
                 out += [e.values for e in r.embeddings]
+                count_tokens("embed", settings.gemini_embed_model, _embed_usage(r))
                 count("gemini_requests", kind="embed", outcome="ok")
                 break
             except errors.APIError as e:
@@ -71,6 +72,15 @@ def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list
                     continue
                 raise LLMError(f"Embedding error: {e}") from e
     return out
+
+
+def _embed_usage(r):
+    """Input tokens of an embedding call: the response total if the API sends one, else the sum
+    of the per-text counts. Neither is always sent; then nothing is counted."""
+    if (u := getattr(r, "usage_metadata", None)) and u.prompt_token_count:
+        return u
+    per_text = [s.token_count for e in r.embeddings or [] if (s := getattr(e, "statistics", None)) and s.token_count]
+    return {"input": sum(per_text)} if per_text else None
 
 
 def embed_query(q: str) -> list[float]:

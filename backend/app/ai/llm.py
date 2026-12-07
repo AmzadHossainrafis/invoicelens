@@ -6,7 +6,7 @@ import threading
 import time
 
 from ..config import settings
-from ..metrics import count
+from ..metrics import count, count_tokens
 
 _client = None
 _client_lock = threading.Lock()
@@ -88,6 +88,8 @@ def generate_json(prompt, schema: dict, max_retries: int = 5) -> dict:
         try:
             resp = client().models.generate_content(
                 model=settings.gemini_model, contents=prompt, config=_config(schema))
+            # billed even when the answer then proves unusable, so counted before it is parsed
+            count_tokens(kind, settings.gemini_model, getattr(resp, "usage_metadata", None))
             if not resp.text:
                 raise LLMError("Gemini returned an empty response")
             out = json.loads(resp.text)

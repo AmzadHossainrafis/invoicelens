@@ -4,7 +4,7 @@ Five layers, from fast and isolated to slow and real:
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 232 | **232 passed** (final code) |
+| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 237 | **237 passed** (final code) |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright) | real | 15 checks | **15/15** (see note) |
@@ -36,7 +36,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 
 ## What each suite checks
 
-### pytest (232 tests, about 45 s)
+### pytest (237 tests, about 45 s)
 
 | File | Tests | Focus |
 |---|---|---|
@@ -47,7 +47,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 | `test_api.py` | 48 | Auth, upload guardrails (unsupported, corrupted and blank files refused and deleted, poor photo accepted with a warning), upload limits and rejections, path-leak checks, list/filter/sort, corrections with history (NaN, Infinity and out-of-range amounts rejected with 422), approve/revoke, reprocess and reprocess-failed (refused while a run or a scheduled retry is pending), search modes, escaping of `%` and `_` |
 | `test_filetypes.py` | 40 | Unsupported files refused by content whatever their name: programs, scripts, HTML/SVG/XML/RTF/email named `.csv` or `.png`, GIF/BMP/WebP/HEIC/AVIF images, videos, archives, Word/PowerPoint/OpenDocument/`.xlsb` in ZIPs, macro-enabled workbooks, `.doc`/`.ppt`/`.msg`/password-protected files in OLE containers. Advice by extension. A PDF named `.png` accepted with a warning. Every valid evaluation file still passes. |
 | `test_guardrails.py` | 46 | Image-quality grades of the evaluation images (calibration anchors) and of 10 kinds of damaged copy. Integrity check: password, truncated, garbage and repairable PDFs; truncated PNG/JPEG; broken, renamed and CRC-damaged XLSX; binary and empty CSV. Blank pages skip OCR and Gemini. `IMAGE_QUALITY` reaches the invoice, sends it to review and survives a correction. |
-| `test_metrics.py` | 17 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
+| `test_metrics.py` | 22 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. Gemini input, output and thinking tokens are counted per call kind, from real SDK response objects, including for answers that are not valid JSON; embedding tokens come from the response total or the per-text counts; a missing count records nothing and raises nothing. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
 | `test_recovery.py` | 9 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps. |
 
 ### e2e_check.py (34 checks, about 75 s)

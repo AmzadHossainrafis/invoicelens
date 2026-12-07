@@ -168,3 +168,86 @@ def test_only_workers_with_a_recent_heartbeat_count(client):
         r.delete("rq:worker:ghost")
         r.srem("rq:workers", "rq:worker:ghost")
         r.srem("rq:workers:documents", "rq:worker:ghost")
+
+
+# ---------- Gemini token counts ----------
+
+def fake_gemini(monkeypatch, generate=None, embed=None):
+    """Replace the Gemini client: generate/embed are SDK response objects to return."""
+    from types import SimpleNamespace
+
+    from app.ai import embeddings, llm
+    models = SimpleNamespace(generate_content=lambda **k: generate, embed_content=lambda **k: embed)
+    fake = SimpleNamespace(models=models)
+    monkeypatch.setattr(llm, "client", lambda: fake)
+    monkeypatch.setattr(embeddings, "client", lambda: fake)
+    monkeypatch.setattr(embeddings, "cooldown_active", lambda: False)
+
+
+def gen_response(text, prompt=None, output=None, thinking=None):
+    from google.genai import types
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=[types.Part(text=text)]))],
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=prompt, candidates_token_count=output, thoughts_token_count=thinking))
+
+
+def tokens(m: dict, kind: str, type_: str, model: str | None = None) -> float:
+    model = model or (settings.gemini_embed_model if kind == "embed" else settings.gemini_model)
+    return m.get(("invoicelens_gemini_tokens_total", (("kind", kind), ("model", model), ("type", type_))), 0)
+
+
+def test_input_output_and_thinking_tokens_counted(client, monkeypatch, clean_counters):
+    from app.ai.llm import generate_json
+    fake_gemini(monkeypatch, generate=gen_response('{"a": 1}', prompt=1200, output=300, thinking=50))
+    generate_json("extract this", {"type": "object"})
+    generate_json("extract this", {"type": "object"})
+    generate_json(["page image", "text"], {"type": "object"})  # a list of parts is a vision request
+    m = scrape(client)
+    assert tokens(m, "extract", "input") == 2400
+    assert tokens(m, "extract", "output") == 600
+    assert tokens(m, "extract", "thinking") == 100
+    assert tokens(m, "vision", "input") == 1200 and tokens(m, "vision", "output") == 300
+
+
+def test_tokens_of_an_unusable_answer_still_counted(client, monkeypatch, clean_counters):
+    """Gemini bills a response even when it is not valid JSON."""
+    from app.ai.llm import LLMError, generate_json
+    fake_gemini(monkeypatch, generate=gen_response("not json", prompt=900, output=40))
+    with pytest.raises(LLMError):
+        generate_json("extract this", {"type": "object"}, max_retries=2)
+    m = scrape(client)
+    assert tokens(m, "extract", "input") == 1800 and tokens(m, "extract", "output") == 80
+
+
+def test_missing_usage_counts_nothing_and_breaks_nothing(client, monkeypatch, clean_counters):
+    from app.ai.llm import generate_json
+    from google.genai import types
+    resp = types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=[types.Part(text="{}")]))])
+    fake_gemini(monkeypatch, generate=resp)
+    assert generate_json("x", {"type": "object"}) == {}
+    assert not any(k[0] == "invoicelens_gemini_tokens_total" for k in scrape(client))
+
+
+def test_embedding_input_tokens_counted(client, monkeypatch, clean_counters):
+    from google.genai import types
+
+    from app.ai.embeddings import embed_texts
+    fake_gemini(monkeypatch, embed=types.EmbedContentResponse(
+        embeddings=[types.ContentEmbedding(values=[0.1] * 768)] * 2,
+        usage_metadata=types.UsageMetadata(prompt_token_count=75)))
+    embed_texts(["invoice one", "invoice two"])
+    # no total in the response: the per-text counts are added up
+    fake_gemini(monkeypatch, embed=types.EmbedContentResponse(embeddings=[
+        types.ContentEmbedding(values=[0.1] * 768, statistics=types.ContentEmbeddingStatistics(token_count=n))
+        for n in (10, 15)]))
+    embed_texts(["invoice three", "invoice four"])
+    m = scrape(client)
+    assert tokens(m, "embed", "input") == 100
+    assert tokens(m, "embed", "output") == 0  # embeddings have no output tokens
+
+
+def test_token_counting_never_raises():
+    metrics.count_tokens("extract", "m", object())  # no token fields at all
+    metrics.count_tokens("extract", "m", {"input": "not a number"})

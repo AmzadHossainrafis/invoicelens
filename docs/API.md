@@ -503,7 +503,7 @@ No key needed. Returns `{"status": "ok"}`.
 
 ### `GET /metrics`
 
-No key needed, so Prometheus can scrape it. Returns Prometheus text format: endpoint hit counts and latency, refused uploads, Gemini calls, documents processed, queue, workers and documents by status. It contains only counts and timings, never document content, file names or ids. It is not counted in the endpoint hit counts, and neither is `/health`. See [MONITORING.md](MONITORING.md).
+No key needed, so Prometheus can scrape it. Returns Prometheus text format: endpoint hit counts and latency, refused uploads, Gemini calls and tokens, documents processed, queue, workers and documents by status. It contains only counts and timings, never document content, file names or ids. It is not counted in the endpoint hit counts, and neither is `/health`. See [MONITORING.md](MONITORING.md).
 
 ```
 invoicelens_http_requests_total{method="GET",route="/documents/{doc_id}",status="200"} 42.0
