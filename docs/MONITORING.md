@@ -22,7 +22,7 @@ Prometheus itself ────────┘
 | Source | Service | What |
 |---|---|---|
 | API traffic | `api`, `GET /metrics` | Every request, by endpoint, method and status; duration; requests in progress; uploads refused by the guardrails |
-| Worker events | workers write counters to Redis; `/metrics` reports them | Gemini calls by kind and outcome; Gemini input, output and thinking tokens; documents finished by status and file type; invoices extracted |
+| Worker events | workers write counters to Redis; `/metrics` reports them | Gemini calls by kind and outcome; Gemini failures and whether the fallback model answered; input, output and thinking tokens per provider and model; documents finished by status and file type; invoices extracted |
 | Current state | read on each scrape | Documents by status (Postgres), queue and retries (Redis), workers with a recent heartbeat, invoices needing review, Postgres/Redis reachable |
 | VM usage | `node-exporter` | CPU (by mode), memory, root disk, disk I/O, network per interface, load, uptime |
 | Containers | `container-exporter` | CPU and memory of every container |
@@ -47,27 +47,39 @@ histogram_quantile(0.95, sum by (le, route) (rate(invoicelens_http_request_durat
 sum by (kind, outcome) (increase(invoicelens_gemini_requests_total[24h]))
 ```
 
-### Gemini tokens
+### AI tokens (Gemini and the fallback model)
 
-Every Gemini call adds the token counts the API reports to `invoicelens_gemini_tokens_total{kind, type, model}`:
+Every AI call adds the token counts the provider reports to `invoicelens_llm_tokens_total{provider, kind, type, model}`. `provider` is `gemini`, or `anthropic` for the fallback model.
 
 | `type` | What | Billed as |
 |---|---|---|
 | `input` | Everything sent: prompt, page images (vision), texts to embed. Includes cached tokens | input |
 | `output` | The answer | output |
-| `thinking` | The model's reasoning; 0 while `GEMINI_THINKING_BUDGET=0` | output |
+| `thinking` | The model's reasoning; 0 while `GEMINI_THINKING_BUDGET=0`. The fallback model runs without thinking | output |
 
 - Tokens are counted as soon as a response arrives, before it is parsed. A response that turns out not to be valid JSON is still billed, so it is counted, and so are the retries that follow it. A call that fails (rate limit, timeout, server error) returns no tokens and counts none.
-- Embeddings have input tokens only. They are counted when the API reports them (the response total, or else the per-text counts). If it reports neither, nothing is counted for that call.
-- The dashboard's **Gemini tokens** row shows input, output and thinking tokens for the selected range, tokens per document, tokens per minute by type and by call, and an exact all-time total per model. The selected-range figures use Prometheus `increase()`, which estimates. To compare with the Gemini bill, use the all-time table or the raw counter.
+- Embeddings have input tokens only, and are always Gemini. They are counted when the API reports them (the response total, or else the per-text counts). If it reports neither, nothing is counted for that call.
+- The dashboard's **AI tokens** row shows input, output and thinking tokens for the selected range, tokens per document, tokens per minute by type and by call, and an exact all-time total per provider and model. The selected-range figures use Prometheus `increase()`, which estimates. To compare with a bill, use the all-time table or the raw counter.
 
 ```promql
-# exact totals since counting began, per model and type
-sum by (model, type) (invoicelens_gemini_tokens_total)
+# exact totals since counting began, per provider, model and type
+sum by (provider, model, type) (invoicelens_llm_tokens_total)
 
 # tokens per finished document over the last 24 h
-sum(increase(invoicelens_gemini_tokens_total[24h])) / sum(increase(invoicelens_documents_processed_total[24h]))
+sum(increase(invoicelens_llm_tokens_total[24h])) / sum(increase(invoicelens_documents_processed_total[24h]))
 ```
+
+### Gemini failures and the fallback model
+
+When Gemini cannot answer an extraction request, the same request (prompt, page images, JSON schema) goes to the fallback model, Claude (`FALLBACK_MODEL`), if `ANTHROPIC_API_KEY` is set. Each such failure adds one to `invoicelens_gemini_failures_total{kind, reason, fallback}`:
+
+| Label | Values |
+|---|---|
+| `kind` | `extract`, `vision` (embeddings have no fallback: Anthropic has no embedding API) |
+| `reason` | `quota_exhausted`, `rate_limited`, `api_error`, `timeout`, `network_error`, `invalid_response`, `not_configured` (no Gemini key) |
+| `fallback` | `ok`: Claude answered, the document is processed as usual. `failed`: Claude failed too; the Gemini error stands. `off`: no `ANTHROPIC_API_KEY` |
+
+Gemini gets `GEMINI_ATTEMPTS_BEFORE_FALLBACK` tries (default 2) before failing over. A used-up daily quota fails over at once, since retrying cannot help until it resets. The dashboard's **Gemini failures and fallback model** row shows both outcomes, failures by reason, and failures per minute.
 
 ## Metrics reference
 
@@ -78,7 +90,8 @@ sum(increase(invoicelens_gemini_tokens_total[24h])) / sum(increase(invoicelens_d
 | `invoicelens_http_requests_in_progress` | gauge | `method` |
 | `invoicelens_uploads_refused_total` | counter | `reason`: `unsupported_type`, `corrupted`, `password_protected`, `unreadable_image`, `empty`, `other` |
 | `invoicelens_gemini_requests_total` | counter | `kind`: `extract`, `vision`, `embed`; `outcome`: `ok`, `rate_limited`, `quota_exhausted`, `api_error`, `timeout`, `network_error`, `invalid_response` |
-| `invoicelens_gemini_tokens_total` | counter | `kind`: `extract`, `vision`, `embed`; `type`: `input`, `output`, `thinking`; `model` |
+| `invoicelens_gemini_failures_total` | counter | `kind`: `extract`, `vision`; `reason` (see above); `fallback`: `ok`, `failed`, `off` |
+| `invoicelens_llm_tokens_total` | counter | `provider`: `gemini`, `anthropic`; `kind`: `extract`, `vision`, `embed`; `type`: `input`, `output`, `thinking`; `model` |
 | `invoicelens_documents_processed_total` | counter | `status`: `completed`, `needs_review`, `failed`; `file_type` |
 | `invoicelens_invoices_extracted_total` | counter | |
 | `invoicelens_documents` | gauge | `status` |
@@ -92,7 +105,53 @@ sum(increase(invoicelens_gemini_tokens_total[24h])) / sum(increase(invoicelens_d
 
 ## Alerts
 
-`monitoring/prometheus/alerts.yml` defines 9 rules, which are shown at <http://localhost:9090/alerts>. They are: API down, Postgres or Redis unreachable, no workers, queue backlog, more than 5% 5xx, Gemini quota exhausted, and VM CPU, memory or disk above 90%. No Alertmanager is configured, so nothing is sent anywhere. To get notifications, add an Alertmanager or use Grafana alerting.
+`monitoring/prometheus/alerts.yml` defines 11 rules, which are shown at <http://localhost:9090/alerts>. They are: API down, Postgres or Redis unreachable, no workers, queue backlog, more than 5% 5xx, Gemini quota exhausted, Gemini failed (fallback answered or not), and VM CPU, memory or disk above 90%. Prometheus has no Alertmanager, so these are shown but not sent.
+
+### Email alerts
+
+Grafana sends email for the two Gemini failure alerts (`monitoring/grafana/provisioning/alerting/`):
+
+| Alert | Severity | Fires when, in the last 5 minutes |
+|---|---|---|
+| Gemini failed, fallback model answered | warning | Gemini failed and Claude answered: nothing lost, but Gemini needs a look |
+| Gemini failed, no answer | critical | Gemini failed and Claude failed too or is not set up: documents are failing |
+
+Emails are grouped by alert and reason, and repeated every 4 hours while the alert lasts. To turn them on, set in `.env` and restart Grafana (`docker compose up -d grafana`):
+
+```bash
+SMTP_ENABLED=true
+SMTP_HOST=smtp.gmail.com:587       # your provider's SMTP server and port
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=...                  # Gmail: an app password (Google account › Security › App passwords)
+SMTP_FROM=you@gmail.com
+ALERT_EMAIL=ops@example.com        # several: separate with ;
+```
+
+To check the setup, open Grafana › Alerting › Contact points › **invoicelens-email** › Test.
+
+## Logs
+
+Every backend process (API, workers, maintenance loop) logs to stdout in one format, set up by `backend/app/logging_setup.py`. Read them with `docker compose logs -f api worker maintenance`.
+
+```
+2026-12-08 13:25:02 INFO invoicelens.documents [req=5f0c2b9e1d7a4c33] upload accepted: document 8c1f…, pdf, 48213 bytes
+2026-12-08 13:25:02 INFO invoicelens.api [req=5f0c2b9e1d7a4c33] POST /documents 202 41ms
+2026-12-08 13:25:03 INFO invoicelens.tasks [doc=8c1f0a2b] processing started: pdf file, attempt 1
+2026-12-08 13:25:06 WARNING invoicelens.llm [doc=8c1f0a2b] Gemini failed (quota_exhausted: …); sending the extract request to claude-haiku-5-5
+2026-12-08 13:25:09 INFO invoicelens.tasks [doc=8c1f0a2b] processing finished: completed, 1 page(s), 1 invoice(s), 5.8s
+```
+
+- **Request ids.** Each API request gets an id, logged on every line it causes and returned in the `X-Request-ID` response header. A client may send its own `X-Request-ID` (letters, digits, `.`, `_`, `-`, up to 64 characters), which is then used instead. To find what happened to a request someone reports: `docker compose logs api | grep <id>`.
+- **Document ids.** Every line written while a document is processed, including the extraction threads, carries `doc=` (the first 8 characters). `docker compose logs worker | grep <first 8 of the id>` shows one document's whole run.
+- One line per API request: method, path, status, time. 5xx responses are logged as errors. `/health` and `/metrics` are not logged, because probes and scrapes would bury real requests. Uvicorn's own access log is off.
+- Also logged: uploads accepted or refused (with the reason), reprocess requests, invoice corrections (which fields), fallback model use, retries, and failures with their tracebacks.
+- **Never logged:** API keys, request and response bodies, document text, extracted values, query strings (search terms can contain invoice data), and file names. Documents are identified by id.
+
+| Variable | Default | |
+|---|---|---|
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. HTTP client libraries are kept at `WARNING` at every level, since they log each call |
+| `LOG_FORMAT` | `text` | `json`: one JSON object per line (`ts`, `level`, `logger`, `msg`, `request_id`, `document_id`, plus fields such as `route`, `status`, `duration_ms`, `pages`, `invoices`), for Loki, Elasticsearch or CloudWatch |
+| `LOG_FILE` | — | Also write to this file inside the container, rotated at 10 MB with 5 kept. Mount a volume to keep it |
 
 ## Design notes
 

@@ -1,0 +1,10 @@
+# Every Grafana alert goes to the email contact point. One email per alert and reason, repeated
+# every 4 hours while it keeps firing, and a "resolved" email when it stops.
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: invoicelens-email
+    group_by: ["alertname", "reason"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

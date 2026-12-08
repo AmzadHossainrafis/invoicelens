@@ -88,10 +88,10 @@ def count(name: str, amount: int = 1, **labels: str) -> None:
         log.debug("metric %s not recorded", field, exc_info=True)
 
 
-def count_tokens(kind: str, model: str, usage) -> None:
-    """Tokens of one Gemini call, from the response's usage_metadata (or a dict of
-    type -> count). input includes images and cached tokens; thinking is billed as output
-    but counted apart, so output + thinking is the billed output."""
+def count_tokens(provider: str, kind: str, model: str, usage) -> None:
+    """Tokens of one AI call: a Gemini usage_metadata, or a dict of type -> count (Claude).
+    input includes images and cached tokens; thinking is billed as output but counted
+    apart, so output + thinking is the billed output."""
     if usage is None:
         return
     try:
@@ -101,14 +101,16 @@ def count_tokens(kind: str, model: str, usage) -> None:
             "thinking": getattr(usage, "thoughts_token_count", None)}
         for type_, n in counts.items():
             if n:
-                count("gemini_tokens", int(n), kind=kind, model=model, type=type_)
+                count("llm_tokens", int(n), provider=provider, kind=kind, model=model, type=type_)
     except Exception:  # noqa: BLE001  never break a job over a metric
         log.debug("token counts not recorded", exc_info=True)
 
 
 COUNTER_HELP = {
     "gemini_requests": "Gemini API calls by kind (extract, vision, embed) and outcome",
-    "gemini_tokens": "Gemini tokens by kind, model and type (input, output, thinking)",
+    "llm_tokens": "AI tokens by provider (gemini, anthropic), kind, model and type (input, output, thinking)",
+    "gemini_failures": "Requests Gemini gave up on, by kind, reason and what the fallback model did "
+                       "(ok: Claude answered; failed: Claude failed too; off: no fallback configured)",
     "documents_processed": "Documents finished by the workers, by final status",
     "invoices_extracted": "Invoices saved by the workers",
 }

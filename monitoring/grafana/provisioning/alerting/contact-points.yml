@@ -1,0 +1,13 @@
+# Where Grafana sends alert emails. ALERT_EMAIL (one address, or several separated by ;) and the
+# SMTP_* settings come from .env, through docker-compose.yml. See docs/MONITORING.md.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: invoicelens-email
+    receivers:
+      - uid: invoicelens-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL}
+          singleEmail: true
+        disableResolveMessage: false

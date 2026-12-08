@@ -57,7 +57,7 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Required |
+| `GEMINI_API_KEY` | — | Required (unless only the fallback model is used) |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Extraction model |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Embeddings (768-d) |
 | `GEMINI_TIMEOUT_S` | `120` | Per-call timeout |
@@ -66,7 +66,14 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 | `VISION_OCR_THRESHOLD` | `0.90` | See above |
 | `MAX_UPLOAD_MB` | `50` | Upload limit per file |
 | `API_KEY` | `change-me` | Shared key clients send as `X-API-Key`. The web app adds it server-side. |
+| `ANTHROPIC_API_KEY` | — | Optional. Turns on the fallback model: requests Gemini cannot answer go to Claude. Invoice content is then also sent to Anthropic. |
+| `FALLBACK_MODEL` | `claude-haiku-5-5` | Fallback model |
+| `GEMINI_ATTEMPTS_BEFORE_FALLBACK` | `2` | Gemini tries before failing over (a used-up quota fails over at once) |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `LOG_FORMAT` | `text` | `text` for people, `json` (one object per line) for a log collector |
+| `LOG_FILE` | — | Optional file to also log to, rotated at 10 MB |
 | `GRAFANA_ADMIN_PASSWORD` | `admin` | Grafana login for user `admin` |
+| `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `ALERT_EMAIL` | off | Grafana alert emails when Gemini fails. See [MONITORING.md](docs/MONITORING.md#email-alerts). |
 | `NODE_EXPORTER_ADDR` | `172.17.0.1` | Docker bridge address node-exporter listens on |
 | `POSTGRES_*`, `DATABASE_URL`, `REDIS_URL`, `UPLOAD_DIR` | see `.env.example` | Infrastructure |
 
@@ -157,6 +164,8 @@ backend/
     ai/             Gemini client, extraction prompts, grounding, normalisation, embeddings
     validation/     rules, cross-checks, re-validation
     tasks.py        processing pipeline (RQ job)
+    worker.py       RQ worker entry point
+    logging_setup.py  log format, request and document ids
     maintenance.py  lost-job recovery, embedding backfill
   tests/            pytest suites
   scripts/          live end-to-end and edge-case checks
@@ -165,6 +174,7 @@ frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
 monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
 .github/workflows/   CI/CD: test, then publish images to Docker Hub
 docs/               architecture, API, monitoring, evaluation, testing, AI disclosure, walkthrough
+LICENSE             Business Source License 1.1 (becomes Apache 2.0 on the Change Date)
 documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (rebuilt by docs/build_pdf.py)
 ```
 
@@ -183,3 +193,18 @@ documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (reb
 - **Free-tier quotas.** Gemini's free tier allows about 500 generation requests per day; one full evaluation run uses several dozen. When the daily quota runs out, documents fail within seconds with "Processing failed" (the cause is in the worker log: `docker compose logs worker`), and **Reprocess failed** re-runs them after the reset. When the embedding quota runs out, semantic search pauses and documents are embedded automatically later, while extraction continues.
 - **Not production-hardened.** There are no user accounts or roles, files are stored on a local volume rather than object storage, there is no virus scanning, and startup DDL is used instead of migrations.
 - Handwritten invoices and languages other than English with non-Latin scripts were not evaluated.
+
+## License
+
+InvoiceLens is source-available under the [Business Source License 1.1](LICENSE), with the Apache License 2.0 as its Change License.
+
+| You may | You may not |
+|---|---|
+| Clone, read and study the code | Run it in production (any live use for real work or customers, paid or free) |
+| Fork, modify and build on it, and borrow its ideas and designs | Offer it, or something built from it, as a hosted service |
+| Run it locally or in test, demo and evaluation environments | |
+| Share copies, keeping the license with them | |
+
+Each version becomes **Apache License 2.0** on its Change Date (2030-12-08), or four years after that version was first published, whichever comes first. From then on, production use is allowed too. For a production license before then, open an issue in the GitHub repository.
+
+Ideas, algorithms and approaches are not covered by copyright, so learning from them is always allowed. The license covers the code and other files.

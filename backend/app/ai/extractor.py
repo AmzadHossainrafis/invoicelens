@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from ..config import settings
+from ..logging_setup import run_in_context
 from .llm import generate_json
 from .normalize import normalize_invoice
 
@@ -235,7 +236,7 @@ def extract_invoices_vision(images: list[tuple[int, bytes]], ocr: dict[int, Page
     confidence capped (-> LOW_CONFIDENCE warning) instead of a NOT_FOUND_IN_SOURCE error."""
     chunks = [images[i:i + VISION_PAGES_PER_CALL] for i in range(0, len(images), VISION_PAGES_PER_CALL)]
     with ThreadPoolExecutor(max_workers=settings.llm_concurrency) as pool:
-        per_chunk = list(pool.map(_extract_vision_chunk, chunks))
+        per_chunk = list(pool.map(run_in_context(_extract_vision_chunk), chunks))
     out = []
     for inv in merge_across_chunks(per_chunk):
         span = [ocr[n] for n in range(inv["page_start"], inv["page_end"] + 1) if n in ocr]
@@ -257,7 +258,7 @@ def extract_invoices(pages: list[PageText]) -> list[dict]:
     if not chunks:
         return []
     with ThreadPoolExecutor(max_workers=settings.llm_concurrency) as pool:
-        per_chunk = list(pool.map(_extract_chunk, chunks))
+        per_chunk = list(pool.map(run_in_context(_extract_chunk), chunks))
     by_page = {p.page_no: p for p in pages}
     out = []
     for inv in merge_across_chunks(per_chunk):

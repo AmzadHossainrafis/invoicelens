@@ -13,6 +13,7 @@ flowchart LR
     WK --> FS
     WK --> PG
     WK -- "text / page images / headers" --> G{{"Gemini API<br/>2.5 Flash + embedding-001"}}
+    WK -. "only when Gemini fails" .-> C{{"Claude API<br/>Haiku 5.5 (fallback)"}}
     A -- "query embedding" --> G
     M["maintenance loop<br/>every 20 s"] --> PG
     M -- "re-queue lost jobs" --> R
@@ -21,6 +22,7 @@ flowchart LR
     P -. "VM usage" .-> NE["node-exporter"]
     P -. "container CPU, memory" .-> CE["container-exporter"]
     GF["Grafana<br/>:3001"] --> P
+    GF -. "alert emails" .-> E([SMTP])
 ```
 
 | Service | Role |
@@ -31,10 +33,25 @@ flowchart LR
 | `maintenance` | Recovers documents whose worker died, gives up after 3 interrupted attempts, and fills in search embeddings skipped during an embedding outage. |
 | `db` | PostgreSQL 16 with `pgvector` (semantic search) and `pg_trgm` (fuzzy keyword search). |
 | `redis` | RQ job queue, per-document processing locks with heartbeat, embedding-quota cooldown flag, worker metric counters. |
-| `prometheus`, `grafana` | Metrics and dashboards: API endpoint hits, VM and container usage, pipeline state, Gemini calls and tokens. See [MONITORING.md](MONITORING.md). |
+| `prometheus`, `grafana` | Metrics and dashboards: API endpoint hits, VM and container usage, pipeline state, AI calls, failures and tokens. Grafana emails an alert when Gemini fails. See [MONITORING.md](MONITORING.md). |
 | `node-exporter`, `container-exporter` | VM (host) metrics, and CPU and memory per container, for Prometheus. |
 
 All ports are bound to `127.0.0.1` only.
+
+## Technology choices
+
+The brief suggested React/Next.js, Node.js/NestJS, Python OCR tools, pandas/openpyxl, an LLM API, PostgreSQL or MongoDB, Redis/BullMQ and a vector database. What was used, and why:
+
+| Need | Suggested | Used | Why |
+|---|---|---|---|
+| Frontend | React/Next.js | **Next.js 16 (React)** | As suggested. Its server-side routes also act as a proxy, so the API key never reaches the browser. |
+| Backend API | Node.js/NestJS | **Python, FastAPI** | OCR (Tesseract, OpenCV), PDF (PyMuPDF) and spreadsheets (pandas, openpyxl) are Python libraries. One language for the API and the pipeline means no second service or cross-language queue. FastAPI gives typed request validation and OpenAPI docs (`/docs`) for free. |
+| OCR and files | Python OCR tools, pandas/openpyxl | **Tesseract, OpenCV, PyMuPDF, pandas, openpyxl, xlrd** | As suggested. PyMuPDF reads a PDF's text layer directly, so OCR runs only on scanned pages. OpenCV grades image quality. |
+| LLM | an LLM API | **Gemini 2.5 Flash**, with **Claude Haiku 5.5** as fallback | Gemini: JSON-schema output, image input, fast and cheap per page, and a free tier for development. Claude answers the same request when Gemini fails, so an outage or a used-up quota does not stop processing. |
+| Database | PostgreSQL or MongoDB | **PostgreSQL 16** | Invoices, line items, issues and history are relational, and corrections need transactions. `pg_trgm` gives fuzzy keyword search. |
+| Queue | Redis/BullMQ | **Redis + RQ** | BullMQ is for Node.js. RQ is the Python equivalent on the same Redis: retries with delays, a scheduler and job registries. Redis also holds the per-document locks and the shared metric counters. |
+| Vector database | a vector database | **pgvector** (in PostgreSQL) | Vectors sit next to the invoices they describe, so hybrid search (keywords + vectors + filters) is one SQL query and one transaction, with nothing to keep in sync. At this scale (thousands to millions of rows, with an HNSW index) a separate vector database would add a service without making search better. |
+| Monitoring | — | **Prometheus, Grafana** | Standard, self-hosted, and provisioned from files in the repository. |
 
 ## Monitoring
 
@@ -119,7 +136,8 @@ flowchart TD
 | PDF damaged but repairable (e.g. truncated download) | MuPDF repairs it. The invoices are kept but get `SOURCE_FILE_DAMAGED` (error), so a person checks them. |
 | Any AI/API failure, as seen by users | Users see only "Processing failed" (documents) or "Semantic search failed" (search). Quota, status codes and model details are written to the server log, never to API responses or the processing history. Bad-file reasons such as "PDF is password-protected" are still shown, because they help the user. |
 | Gemini error, timeout (120 s) or rate limit | Up to 5 attempts with exponential backoff and jitter, then an RQ retry (2×, after 10 s and 60 s; the document shows `queued` meanwhile and Reprocess is refused), then `failed`. **Reprocess** and **Reprocess all failed** re-run it. |
-| Daily generation quota exhausted (429 with a retry delay of hours) | No pointless retries: the document fails within seconds. **Reprocess failed** re-runs everything once the quota resets. The SDK's own hidden retries are disabled, so one quota-aware retry policy applies. |
+| Gemini fails and `ANTHROPIC_API_KEY` is set | After `GEMINI_ATTEMPTS_BEFORE_FALLBACK` tries (2; a used-up quota at once), the same request (prompt, page images, JSON schema) goes to Claude (`app/ai/fallback.py`). Its answer goes through the same grounding and validation. If Claude fails too, the Gemini error stands and the rows below apply. Either way Grafana emails an alert. |
+| Daily generation quota exhausted (429 with a retry delay of hours), no fallback | No pointless retries: the document fails within seconds. **Reprocess failed** re-runs everything once the quota resets. The SDK's own hidden retries are disabled, so one quota-aware retry policy applies. |
 | Embedding quota exhausted (429) | One quick retry. Then a 5-minute cooldown flag in Redis, shared by all workers, makes later documents skip embedding immediately. The maintenance loop backfills the missing vectors afterwards. Keyword search keeps working meanwhile. |
 | Worker killed mid-document | The document lock expires within 60 s (it has no heartbeat any more). The maintenance loop re-queues the document and gives up after 3 interrupted attempts. |
 | Same document processed twice at once | Prevented by the per-document Redis lock. Reprocessing is idempotent: old results are replaced, not duplicated. |

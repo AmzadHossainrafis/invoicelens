@@ -1,0 +1,84 @@
+# Email alerts on Gemini failures. Every request Gemini gives up on is counted once in
+# invoicelens_gemini_failures_total{kind, reason, fallback}:
+#   fallback="ok"      Claude (the fallback model) answered instead   -> warning
+#   fallback="failed"  Claude failed too                               -> critical
+#   fallback="off"     no fallback configured (ANTHROPIC_API_KEY)       -> critical
+#
+# The queries compare each counter with its value 5 minutes earlier. increase() would miss the
+# first failure of a new kind or reason (a new series has no earlier sample); this does not.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: gemini-failures
+    folder: InvoiceLens
+    interval: 1m
+    rules:
+      - uid: gemini-failed-fallback-answered
+        title: Gemini failed, fallback model answered
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"})
+                - (sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"} offset 5m)
+                   or sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"}) * 0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gemini failed ({{ $labels.reason }}); Claude answered instead"
+          description: >-
+            In the last 5 minutes {{ $values.A.Value }} request(s) failed on Gemini with reason
+            "{{ $labels.reason }}" and were answered by the fallback model (Anthropic Claude).
+            Documents are still being processed. Check the Gemini API key, quota and status,
+            and the worker logs (docker compose logs worker).
+      - uid: gemini-failed-no-answer
+        title: Gemini failed, no fallback answer
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"})
+                - (sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"} offset 5m)
+                   or sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"}) * 0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Gemini failed ({{ $labels.reason }}) and no fallback answered: documents are failing"
+          description: >-
+            In the last 5 minutes {{ $values.A.Value }} request(s) failed on Gemini with reason
+            "{{ $labels.reason }}", and the fallback model did not answer
+            (fallback={{ $labels.fallback }}: "failed" means Claude failed too, "off" means
+            ANTHROPIC_API_KEY is not set). Those documents fail and can be reprocessed later.
+            Check both API keys and quotas, and the worker logs (docker compose logs worker).

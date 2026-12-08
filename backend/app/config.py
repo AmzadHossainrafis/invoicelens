@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     llm_concurrency: int = 3
     gemini_timeout_s: int = 120
     gemini_thinking_budget: int = 0
+    # fallback: when Gemini fails, the same request goes to Anthropic Claude (off while the key is empty)
+    anthropic_api_key: str = ""
+    fallback_model: str = "claude-haiku-5-5"
+    fallback_timeout_s: int = 120
+    gemini_attempts_before_fallback: int = 2  # with a fallback configured: fail over sooner
     # scanned pages: use Gemini vision instead of OCR text when OCR confidence is below the threshold
     vision_mode: str = "auto"  # auto | always | off
     vision_ocr_threshold: float = 0.90
@@ -20,6 +25,9 @@ class Settings(BaseSettings):
     review_confidence_threshold: float = 0.7
     amount_tolerance: float = 0.02
     cors_origins: str = "http://localhost:3000"
+    log_level: str = "INFO"   # DEBUG | INFO | WARNING | ERROR
+    log_format: str = "text"  # text | json (one JSON object per line, for a log collector)
+    log_file: str = ""        # optional: also write logs here, rotated at 10 MB
 
 
 settings = Settings()

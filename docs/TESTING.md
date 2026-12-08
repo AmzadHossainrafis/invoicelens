@@ -4,12 +4,21 @@ Six layers, from fast and isolated to slow and real. The first two run in CI on 
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 237 | **237 passed** (final code) |
+| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 268 | **268 passed** (final code, 2026-12-08) |
 | `backend/scripts/api_smoke.py` | Every API endpoint, live on the running stack | not needed | 49 checks | **49/49** |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright) | real | 15 checks | **15/15** (see note) |
+| Live fallback and alert test (2026-12-08) | Gemini failing, Claude answering or failing, alert emails | none (no key) | 4 cases | **passed**: see below |
 | `backend/eval/run_eval.py` | Accuracy on 2 × 43 labelled documents | real | — | see [EVALUATION.md](EVALUATION.md) |
+
+**Live fallback and alert test (2026-12-08).** There was no Anthropic key, so the real SDK was pointed (`ANTHROPIC_BASE_URL`) at a local stand-in for the Claude Messages API, and Grafana at Mailpit for email. With no Gemini key:
+- Fallback answered: the invoice was extracted, validated and `completed`, Claude's tokens counted, and a **warning** email arrived.
+- Fallback down (HTTP 500): 3 attempts (SDK retries included) per job run, RQ retried twice, the document `failed` showing only "Processing failed", and a **critical** email arrived (`fallback=failed`).
+- No Anthropic key: a **critical** email with `fallback=off`.
+- When the failures stopped, a **resolved** email arrived.
+
+This test found one bug, now fixed: alert annotations were escaped (`$$labels`) as if Grafana expanded environment variables in them, and emails showed the raw template.
 
 **Note on the last runs.** The final pytest run covers all code. The live suites last passed in full on 2026-12-06, before the last three reliability changes:
 - the embedding-quota cooldown and backfill (the edge suite did run on it);
@@ -40,7 +49,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 
 ## What each suite checks
 
-### pytest (237 tests, about 45 s)
+### pytest (268 tests, about 30 s)
 
 | File | Tests | Focus |
 |---|---|---|
@@ -52,7 +61,9 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 | `test_filetypes.py` | 40 | Unsupported files refused by content whatever their name: programs, scripts, HTML/SVG/XML/RTF/email named `.csv` or `.png`, GIF/BMP/WebP/HEIC/AVIF images, videos, archives, Word/PowerPoint/OpenDocument/`.xlsb` in ZIPs, macro-enabled workbooks, `.doc`/`.ppt`/`.msg`/password-protected files in OLE containers. Advice by extension. A PDF named `.png` accepted with a warning. Every valid evaluation file still passes. |
 | `test_guardrails.py` | 46 | Image-quality grades of the evaluation images (calibration anchors) and of 10 kinds of damaged copy. Integrity check: password, truncated, garbage and repairable PDFs; truncated PNG/JPEG; broken, renamed and CRC-damaged XLSX; binary and empty CSV. Blank pages skip OCR and Gemini. `IMAGE_QUALITY` reaches the invoice, sends it to review and survives a correction. |
 | `test_metrics.py` | 22 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. Gemini input, output and thinking tokens are counted per call kind, from real SDK response objects, including for answers that are not valid JSON; embedding tokens come from the response total or the per-text counts; a missing count records nothing and raises nothing. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
-| `test_recovery.py` | 9 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps. |
+| `test_recovery.py` | 10 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps, and does nothing without a Gemini key. |
+| `test_fallback.py` | 19 | Gemini's response schema converted to strict JSON Schema for Claude. Page images sent as image blocks. Gemini errors fail over to Claude with the same prompt and schema; a used-up quota fails over at once; each failure reason is counted, with `fallback` = `ok`, `failed` or `off`. No Gemini key goes straight to Claude. Without an Anthropic key nothing changes. When Claude fails too (unreachable, timeout, 500, 429, refusal, cut off, invalid JSON) the original Gemini error stands. Vision extraction fails over with its page images. Claude's tokens are counted. |
+| `test_logging.py` | 11 | Setup is idempotent and quiets HTTP client libraries. Text and JSON formats, log file. One line per request with route, status and duration; `/health` not logged; 5xx logged as errors. Request id generated, or the client's echoed only when safe. Document id carried into extraction threads. A full upload, processing and correction logs document ids, never file names, the API key, notes, values or query strings. |
 
 ### api_smoke.py (49 checks, about 2 min, no Gemini)
 

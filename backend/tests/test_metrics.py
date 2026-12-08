@@ -192,9 +192,10 @@ def gen_response(text, prompt=None, output=None, thinking=None):
             prompt_token_count=prompt, candidates_token_count=output, thoughts_token_count=thinking))
 
 
-def tokens(m: dict, kind: str, type_: str, model: str | None = None) -> float:
+def tokens(m: dict, kind: str, type_: str, model: str | None = None, provider: str = "gemini") -> float:
     model = model or (settings.gemini_embed_model if kind == "embed" else settings.gemini_model)
-    return m.get(("invoicelens_gemini_tokens_total", (("kind", kind), ("model", model), ("type", type_))), 0)
+    return m.get(("invoicelens_llm_tokens_total",
+                  (("kind", kind), ("model", model), ("provider", provider), ("type", type_))), 0)
 
 
 def test_input_output_and_thinking_tokens_counted(client, monkeypatch, clean_counters):
@@ -227,7 +228,7 @@ def test_missing_usage_counts_nothing_and_breaks_nothing(client, monkeypatch, cl
         candidates=[types.Candidate(content=types.Content(role="model", parts=[types.Part(text="{}")]))])
     fake_gemini(monkeypatch, generate=resp)
     assert generate_json("x", {"type": "object"}) == {}
-    assert not any(k[0] == "invoicelens_gemini_tokens_total" for k in scrape(client))
+    assert not any(k[0] == "invoicelens_llm_tokens_total" for k in scrape(client))
 
 
 def test_embedding_input_tokens_counted(client, monkeypatch, clean_counters):
@@ -249,5 +250,5 @@ def test_embedding_input_tokens_counted(client, monkeypatch, clean_counters):
 
 
 def test_token_counting_never_raises():
-    metrics.count_tokens("extract", "m", object())  # no token fields at all
-    metrics.count_tokens("extract", "m", {"input": "not a number"})
+    metrics.count_tokens("gemini", "extract", "m", object())  # no token fields at all
+    metrics.count_tokens("anthropic", "extract", "m", {"input": "not a number"})

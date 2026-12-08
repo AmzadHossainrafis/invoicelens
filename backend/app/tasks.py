@@ -23,9 +23,11 @@ from .validation.crosscheck import (clear_cross_issues, crosscheck_invoice, norm
                                     refresh_review_flags)
 from .validation.service import lock, resync_doc_status
 from .jobs import DocumentLock, enqueue, new_job_id
+from .logging_setup import document_id_var, setup_logging
 from .metrics import count
 
 log = logging.getLogger("invoicelens.tasks")
+setup_logging()  # workers import this module: configure logging in every job process
 # What users see when processing fails for any reason other than a bad file. AI/API error details
 # (quota, rate limits, model output) are never shown to users; they go to the worker log only.
 FAILED_MSG = "Processing failed"
@@ -197,7 +199,7 @@ def index_for_search(session, doc: Document, pages: list[DocumentPage],
                 p.embedding = vec
         session.commit()
     except Exception:
-        log.warning("document %s: embedding failed", doc.id, exc_info=True)
+        log.warning("embedding failed; the maintenance loop fills it in later", exc_info=True)
         session.rollback()
         _log(session, doc, "embedding_failed")
         session.commit()
@@ -218,6 +220,15 @@ def _safe_error(e: Exception, doc: Document) -> str:
 
 
 def process_document(doc_id: str) -> None:
+    # every log line of this job, its extraction threads included, names the document
+    token = document_id_var.set(doc_id)
+    try:
+        _process_document(doc_id)
+    finally:
+        document_id_var.reset(token)
+
+
+def _process_document(doc_id: str) -> None:
     doc_lock = DocumentLock(doc_id)
     session = SessionLocal()
     if not doc_lock.acquire():
@@ -233,6 +244,7 @@ def process_document(doc_id: str) -> None:
             return
         doc.attempts += 1
         doc.error = None
+        log.info("processing started: %s file, attempt %s", doc.file_type, doc.attempts)
         _set_status(session, doc, "processing", attempt=doc.attempts)
         started = time.perf_counter()
 
@@ -255,6 +267,10 @@ def process_document(doc_id: str) -> None:
         else:
             final = "needs_review" if any(i.needs_review for i in invoices) else "completed"
         _set_status(session, doc, final, invoices=len(invoices), ms=doc.processing_ms)
+        log.info("processing finished: %s, %s page(s), %s invoice(s), %.1fs", final, len(pages),
+                 len(invoices), doc.processing_ms / 1000,
+                 extra={"status": final, "pages": len(pages), "invoices": len(invoices),
+                        "processing_ms": doc.processing_ms})
         count("documents_processed", status=final, file_type=doc.file_type)
         count("invoices_extracted", len(invoices))
 
@@ -264,11 +280,12 @@ def process_document(doc_id: str) -> None:
         session.rollback()
         doc = session.get(Document, doc_id)
         doc.error = _safe_error(e, doc)
+        log.warning("processing failed, unreadable file: %s", doc.error.replace(doc.filename, "<file>"))  # no file names in logs
         _set_status(session, doc, "failed", error=doc.error, retryable=False)
         count("documents_processed", status="failed", file_type=doc.file_type)
     except QuotaExhausted:
         # quota resets in hours: retrying now won't help; the user re-runs it with Reprocess
-        log.exception("document %s: AI quota exhausted", doc_id)
+        log.exception("processing failed: AI quota exhausted")
         session.rollback()
         doc = session.get(Document, doc_id)
         doc.error = FAILED_MSG
@@ -276,7 +293,7 @@ def process_document(doc_id: str) -> None:
         count("documents_processed", status="failed", file_type=doc.file_type)
     except Exception:
         # LLM outage, DB error, OCR crash...: details to the log only; let RQ retry
-        log.exception("document %s: processing failed", doc_id)
+        log.exception("processing failed (RQ retries it if attempts remain)")
         session.rollback()
         doc = session.get(Document, doc_id)
         if _retry_pending():

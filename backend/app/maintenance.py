@@ -20,7 +20,9 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .ai.embeddings import EmbeddingUnavailable, cooldown_active, embed_texts, invoice_summary
+from .config import settings
 from .db import SessionLocal, init_db
+from .logging_setup import setup_logging
 from .jobs import MAX_ATTEMPTS, is_running, new_job_id
 from .models import Document, DocumentPage, Invoice, ProcessingEvent
 from .tasks import MIN_WORDS_TO_EMBED, enqueue_document
@@ -67,7 +69,7 @@ def recover_stale(session: Session) -> dict[str, list[str]]:
 
 def backfill_embeddings(session: Session) -> int:
     """Embed invoices/pages of finished documents that have none yet. Returns how many."""
-    if cooldown_active():
+    if not settings.gemini_api_key or cooldown_active():  # embeddings are Gemini only: no key, nothing to do
         return 0
     if not session.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": MAINTENANCE_LOCK}):
         return 0
@@ -99,7 +101,7 @@ def backfill_embeddings(session: Session) -> int:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    setup_logging()
     init_db()
     log.info("maintenance loop started (every %ss)", INTERVAL)
     while True:

@@ -12,7 +12,10 @@ from fastapi.responses import JSONResponse, Response
 from .api import documents, invoices, search
 from .config import settings
 from .db import init_db
+from .logging_setup import RequestLogMiddleware, setup_logging
 from .metrics import MetricsMiddleware, register_state_collector, render
+
+setup_logging()
 
 
 @asynccontextmanager
@@ -31,7 +34,8 @@ app = FastAPI(
 )
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins.split(","),
                    allow_methods=["GET", "POST", "PATCH"], allow_headers=["X-API-Key", "Content-Type"])
-app.add_middleware(MetricsMiddleware)  # added last = outermost: it sees every request and its status
+app.add_middleware(MetricsMiddleware)
+app.add_middleware(RequestLogMiddleware)  # added last = outermost: it sees every request, sets its request id
 register_state_collector()
 
 

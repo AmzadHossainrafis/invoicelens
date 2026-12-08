@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import uuid
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from ..metrics import UPLOADS_REFUSED, refusal_reason
 from .common import doc_summary, get_or_404, invoice_out, require_api_key
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["documents"])
+log = logging.getLogger("invoicelens.documents")  # document ids, types and sizes: never file names
 
 MEDIA = {"pdf": "application/pdf", "csv": "text/csv", "xls": "application/vnd.ms-excel",
          "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
@@ -56,6 +58,7 @@ async def upload_documents(files: list[UploadFile], session: Session = Depends(g
         if Path(name).suffix.lower() not in SUPPORTED_EXT:  # guardrail 1: by name, before saving
             results.append({"filename": name, "error": extension_message(name)})
             UPLOADS_REFUSED.labels("unsupported_type").inc()
+            log.info("upload refused: unsupported_type (%s)", Path(name).suffix.lower() or "no extension")
             continue
         dest, size, sha = await _save_upload(f)
         try:
@@ -66,6 +69,7 @@ async def upload_documents(files: list[UploadFile], session: Session = Depends(g
             dest.unlink(missing_ok=True)
             results.append({"filename": name, "error": str(e).replace(dest.name, name)})
             UPLOADS_REFUSED.labels(refusal_reason(str(e))).inc()
+            log.info("upload refused: %s (%s bytes)", refusal_reason(str(e)), size)
             continue
         dup = session.scalar(select(Document.id).where(Document.sha256 == sha).limit(1))
         doc = Document(filename=name, stored_path=str(dest), file_type=check.kind, size_bytes=size, sha256=sha)
@@ -77,6 +81,9 @@ async def upload_documents(files: list[UploadFile], session: Session = Depends(g
         doc.job_id = new_job_id(doc.id)
         session.commit()
         enqueue_document(doc.id, doc.job_id)
+        log.info("upload accepted: document %s, %s, %s bytes%s%s", doc.id, check.kind, size,
+                 f", {len(check.warnings)} warning(s)" if check.warnings else "",
+                 ", same file as an earlier upload" if dup else "")
         results.append({**doc_summary(doc), "duplicate_file_of": dup, "warnings": check.warnings})
     return {"documents": results}
 
@@ -157,6 +164,7 @@ def reprocess(doc_id: str, session: Session = Depends(get_session)):
                                 detail={"was_stuck": True} if stuck else None))
     session.commit()
     enqueue_document(doc.id, doc.job_id)
+    log.info("reprocess requested: document %s%s", doc.id, " (was stuck)" if stuck else "")
     return doc_summary(doc)
 
 
@@ -171,6 +179,7 @@ def reprocess_failed(session: Session = Depends(get_session)):
     session.commit()
     for d in docs:
         enqueue_document(d.id, d.job_id)
+    log.info("reprocess requested for %s failed document(s)", len(docs))
     return {"requeued": [d.id for d in docs]}
 
 

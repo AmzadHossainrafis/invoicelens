@@ -27,7 +27,22 @@ groups:
         annotations: {summary: "More than 5% of API requests fail with a 5xx"}
       - alert: GeminiQuotaExhausted
         expr: increase(invoicelens_gemini_requests_total{outcome="quota_exhausted"}[15m]) > 0
-        annotations: {summary: "Gemini quota exhausted: documents fail until it resets"}
+        annotations: {summary: "Gemini quota exhausted: documents fail until it resets, unless the fallback answers"}
+      # The email versions of these two are Grafana alerts (monitoring/grafana/provisioning/alerting).
+      - alert: GeminiFailedFallbackAnswered
+        expr: >-
+          sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"})
+          - (sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"} offset 5m)
+             or sum by (reason) (invoicelens_gemini_failures_total{fallback="ok"}) * 0) > 0
+        labels: {severity: warning}
+        annotations: {summary: "Gemini failed ({{ $labels.reason }}); the fallback model answered"}
+      - alert: GeminiFailedNoFallbackAnswer
+        expr: >-
+          sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"})
+          - (sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"} offset 5m)
+             or sum by (reason, fallback) (invoicelens_gemini_failures_total{fallback=~"failed|off"}) * 0) > 0
+        labels: {severity: critical}
+        annotations: {summary: "Gemini failed ({{ $labels.reason }}) and no fallback answered (fallback={{ $labels.fallback }})"}
       - alert: HostCpuHigh
         expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 90
         for: 15m

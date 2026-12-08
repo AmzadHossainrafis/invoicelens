@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from ..validation.service import resync_doc_status, revalidate
 from .common import get_or_404, invoice_brief, invoice_out, num, require_api_key
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["invoices"])
+log = logging.getLogger("invoicelens.invoices")
 
 SORTS = {"date": Invoice.invoice_date, "total": Invoice.total, "created": Invoice.created_at,
          "supplier": Invoice.supplier_name, "number": Invoice.invoice_number}
@@ -180,6 +182,8 @@ def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Dep
         inv.raw_llm = raw
         session.add(ProcessingEvent(document_id=inv.document_id, event="correction",
                                     detail={"invoice_id": inv.id, "changes": changes, "note": patch.note}))
+        # field names only: the old and new values stay in the processing history
+        log.info("invoice %s corrected: %s", inv.id, ", ".join(sorted(changes)))
         session.flush()
         session.refresh(inv, ["line_items"])
         revalidate(session, inv)

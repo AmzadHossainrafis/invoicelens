@@ -1917,7 +1917,7 @@
     },
     {
       "type": "row",
-      "title": "Gemini tokens",
+      "title": "Gemini failures and fallback model (Claude)",
       "id": 36,
       "collapsed": false,
       "gridPos": {
@@ -1930,7 +1930,7 @@
     },
     {
       "type": "stat",
-      "title": "Input tokens (selected range)",
+      "title": "Gemini failures: fallback answered (selected range)",
       "id": 37,
       "datasource": {
         "type": "prometheus",
@@ -1942,7 +1942,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(invoicelens_gemini_tokens_total{type=\"input\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(invoicelens_gemini_failures_total{fallback=\"ok\"}[$__range])) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "format": "time_series",
@@ -1958,11 +1958,19 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "purple"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
           }
         },
         "overrides": []
@@ -1980,11 +1988,11 @@
         "textMode": "auto",
         "justifyMode": "auto"
       },
-      "description": "Everything sent to Gemini: prompts, page images, texts to embed."
+      "description": "Requests Gemini gave up on that Claude answered. Each one sends a warning email."
     },
     {
       "type": "stat",
-      "title": "Output tokens (selected range)",
+      "title": "Gemini failures: no answer (selected range)",
       "id": 38,
       "datasource": {
         "type": "prometheus",
@@ -1996,7 +2004,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(invoicelens_gemini_tokens_total{type=\"output\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(invoicelens_gemini_failures_total{fallback=~\"failed|off\"}[$__range])) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "format": "time_series",
@@ -2012,11 +2020,19 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "purple"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
           }
         },
         "overrides": []
@@ -2034,11 +2050,11 @@
         "textMode": "auto",
         "justifyMode": "auto"
       },
-      "description": "Answers from Gemini, without thinking."
+      "description": "Requests Gemini gave up on that nothing answered: Claude failed too, or no fallback is configured (ANTHROPIC_API_KEY). Their documents fail. Each one sends a critical email."
     },
     {
-      "type": "stat",
-      "title": "Thinking tokens (selected range)",
+      "type": "bargauge",
+      "title": "Gemini failures by reason and fallback result (selected range)",
       "id": 39,
       "datasource": {
         "type": "prometheus",
@@ -2050,8 +2066,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(invoicelens_gemini_tokens_total{type=\"thinking\"}[$__range])) or vector(0)",
-          "legendFormat": "__auto",
+          "expr": "sort_desc(sum by (reason, fallback) (increase(invoicelens_gemini_failures_total[$__range])))",
+          "legendFormat": "{{reason}}, fallback {{fallback}}",
           "refId": "A",
           "format": "time_series",
           "instant": true,
@@ -2059,23 +2075,26 @@
         }
       ],
       "gridPos": {
-        "h": 4,
-        "w": 6,
+        "h": 8,
+        "w": 12,
         "x": 12,
         "y": 78
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
+          "min": 0,
           "color": {
-            "mode": "fixed",
-            "fixedColor": "purple"
+            "mode": "continuous-YlRd"
           }
         },
         "overrides": []
       },
       "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -2083,16 +2102,15 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "auto"
-      },
-      "description": "Billed as output. GEMINI_THINKING_BUDGET limits them; 0 turns thinking off."
+        "minVizHeight": 16,
+        "maxVizHeight": 24,
+        "namePlacement": "left",
+        "sizing": "manual"
+      }
     },
     {
-      "type": "stat",
-      "title": "Tokens per document (selected range)",
+      "type": "timeseries",
+      "title": "Gemini failures per minute",
       "id": 40,
       "datasource": {
         "type": "prometheus",
@@ -2104,68 +2122,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(invoicelens_gemini_tokens_total[$__range])) / (sum(increase(invoicelens_documents_processed_total[$__range])) > 0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "format": "time_series",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 18,
-        "y": 78
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "purple"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "auto"
-      },
-      "description": "All tokens divided by the documents finished. Includes retries and search-query embeddings."
-    },
-    {
-      "type": "timeseries",
-      "title": "Tokens per minute by type",
-      "id": 41,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (type) (rate(invoicelens_gemini_tokens_total[$__rate_interval])) * 60",
-          "legendFormat": "{{type}}",
+          "expr": "sum by (reason, fallback) (rate(invoicelens_gemini_failures_total[$__rate_interval])) * 60",
+          "legendFormat": "{{reason}}, fallback {{fallback}}",
           "refId": "A",
           "format": "time_series"
         }
       ],
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 12,
         "x": 0,
         "y": 82
@@ -2199,8 +2163,21 @@
       }
     },
     {
-      "type": "timeseries",
-      "title": "Tokens per minute by call",
+      "type": "row",
+      "title": "AI tokens (Gemini and fallback)",
+      "id": 41,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 86
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Input tokens (selected range)",
       "id": 42,
       "datasource": {
         "type": "prometheus",
@@ -2212,8 +2189,278 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (kind, type) (rate(invoicelens_gemini_tokens_total[$__rate_interval])) * 60",
-          "legendFormat": "{{kind}} {{type}}",
+          "expr": "sum(increase(invoicelens_llm_tokens_total{type=\"input\"}[$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 87
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      },
+      "description": "Everything sent to the AI models: prompts, page images, texts to embed."
+    },
+    {
+      "type": "stat",
+      "title": "Output tokens (selected range)",
+      "id": 43,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(invoicelens_llm_tokens_total{type=\"output\"}[$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 87
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      },
+      "description": "Answers from the AI models, without thinking."
+    },
+    {
+      "type": "stat",
+      "title": "Thinking tokens (selected range)",
+      "id": 44,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(invoicelens_llm_tokens_total{type=\"thinking\"}[$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 87
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      },
+      "description": "Billed as output. GEMINI_THINKING_BUDGET limits them; 0 turns thinking off."
+    },
+    {
+      "type": "stat",
+      "title": "Tokens per document (selected range)",
+      "id": 45,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(invoicelens_llm_tokens_total[$__range])) / (sum(increase(invoicelens_documents_processed_total[$__range])) > 0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 87
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      },
+      "description": "All tokens divided by the documents finished. Includes retries and search-query embeddings."
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens per minute by provider and type",
+      "id": 46,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (provider, type) (rate(invoicelens_llm_tokens_total[$__rate_interval])) * 60",
+          "legendFormat": "{{provider}} {{type}}",
+          "refId": "A",
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 91
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens per minute by call",
+      "id": 47,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (provider, kind, type) (rate(invoicelens_llm_tokens_total[$__rate_interval])) * 60",
+          "legendFormat": "{{provider}} {{kind}} {{type}}",
           "refId": "A",
           "format": "time_series"
         }
@@ -2222,7 +2469,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 82
+        "y": 91
       },
       "fieldConfig": {
         "defaults": {
@@ -2253,7 +2500,7 @@
     {
       "type": "bargauge",
       "title": "Tokens by call and type (selected range)",
-      "id": 43,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2264,8 +2511,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sort_desc(sum by (kind, type) (increase(invoicelens_gemini_tokens_total[$__range])))",
-          "legendFormat": "{{kind}} {{type}}",
+          "expr": "sort_desc(sum by (provider, kind, type) (increase(invoicelens_llm_tokens_total[$__range])))",
+          "legendFormat": "{{provider}} {{kind}} {{type}}",
           "refId": "A",
           "format": "time_series",
           "instant": true,
@@ -2276,7 +2523,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 90
+        "y": 99
       },
       "fieldConfig": {
         "defaults": {
@@ -2310,7 +2557,7 @@
     {
       "type": "table",
       "title": "Tokens by model (all time, exact)",
-      "id": 44,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2321,7 +2568,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (model, type) (invoicelens_gemini_tokens_total) > 0",
+          "expr": "sum by (provider, model, type) (invoicelens_llm_tokens_total) > 0",
           "legendFormat": "__auto",
           "refId": "A",
           "format": "table",
@@ -2333,7 +2580,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 90
+        "y": 99
       },
       "fieldConfig": {
         "defaults": {
@@ -2350,7 +2597,7 @@
           }
         ]
       },
-      "description": "Exact totals since counting began; use these to check against the Gemini bill. The selected-range panels use Prometheus increase(), which estimates.",
+      "description": "Exact totals since counting began; use these to check against the Gemini and Anthropic bills. The selected-range panels use Prometheus increase(), which estimates.",
       "transformations": [
         {
           "id": "organize",
@@ -2360,13 +2607,15 @@
             },
             "renameByName": {
               "Value": "Tokens",
+              "provider": "Provider",
               "model": "Model",
               "type": "Type"
             },
             "indexByName": {
-              "model": 0,
-              "type": 1,
-              "Value": 2
+              "provider": 0,
+              "model": 1,
+              "type": 2,
+              "Value": 3
             }
           }
         }

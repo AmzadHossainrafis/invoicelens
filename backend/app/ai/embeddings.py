@@ -55,7 +55,7 @@ def embed_texts(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list
                 r = client().models.embed_content(model=settings.gemini_embed_model,
                                                   contents=batch, config=cfg)
                 out += [e.values for e in r.embeddings]
-                count_tokens("embed", settings.gemini_embed_model, _embed_usage(r))
+                count_tokens("gemini", "embed", settings.gemini_embed_model, _embed_usage(r))
                 count("gemini_requests", kind="embed", outcome="ok")
                 break
             except errors.APIError as e:

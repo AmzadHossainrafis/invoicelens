@@ -35,8 +35,8 @@ services:
 
   worker:
     build: ./backend
-    # --with-scheduler: RQ runs delayed retries (Retry interval) only when a scheduler is running
-    command: ["rq", "worker", "--with-scheduler", "--url", "redis://redis:6379/0", "documents"]
+    # an RQ worker with a scheduler (for delayed retries), logging like the API: app/worker.py
+    command: ["python", "-m", "app.worker"]
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
@@ -111,6 +111,15 @@ services:
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: admin
+      # alert emails (docs/MONITORING.md): SMTP server and recipient from .env
+      GF_SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      GF_SMTP_HOST: ${SMTP_HOST:-}
+      GF_SMTP_USER: ${SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM:-alerts@invoicelens.local}
+      GF_SMTP_FROM_NAME: InvoiceLens alerts
+      GF_SERVER_ROOT_URL: http://localhost:3001  # links in the emails
+      ALERT_EMAIL: ${ALERT_EMAIL:-alerts@invoicelens.local}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/invoicelens.json

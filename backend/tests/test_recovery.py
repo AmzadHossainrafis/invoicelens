@@ -128,6 +128,7 @@ def test_backfill_embeds_what_was_skipped(db_session, monkeypatch, no_cooldown):
     db_session.add_all([inv, long_page, stub, sheet])
     db_session.commit()
     sent = []
+    monkeypatch.setattr(maintenance.settings, "gemini_api_key", "test")
     monkeypatch.setattr(maintenance, "embed_texts", lambda texts: sent.extend(texts) or [[0.1] * 768] * len(texts))
     assert maintenance.backfill_embeddings(db_session) == 2
     for o in (inv, long_page, stub, sheet):
@@ -146,4 +147,15 @@ def test_backfill_waits_during_cooldown(db_session, monkeypatch, no_cooldown):
     db_session.commit()
     embeddings._start_cooldown()
     monkeypatch.setattr(maintenance, "embed_texts", lambda t: pytest.fail("called during cooldown"))
+    assert maintenance.backfill_embeddings(db_session) == 0
+
+
+def test_backfill_does_nothing_without_a_gemini_key(db_session, monkeypatch, no_cooldown):
+    """Embeddings are Gemini only: without a key, a quiet no-op, not an error every 20 s."""
+    from app.models import Invoice
+    d = make_doc(db_session, "completed")
+    db_session.add(Invoice(document_id=d.id, invoice_number="BF-3"))
+    db_session.commit()
+    monkeypatch.setattr(maintenance.settings, "gemini_api_key", "")
+    monkeypatch.setattr(maintenance, "embed_texts", lambda t: pytest.fail("called without a key"))
     assert maintenance.backfill_embeddings(db_session) == 0
