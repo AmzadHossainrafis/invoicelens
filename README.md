@@ -71,7 +71,7 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 | `GEMINI_ATTEMPTS_BEFORE_FALLBACK` | `2` | Gemini tries before failing over (a used-up quota fails over at once) |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `LOG_FORMAT` | `text` | `text` for people, `json` (one object per line) for a log collector |
-| `LOG_FILE` | — | Optional file to also log to, rotated at 10 MB |
+| `LOG_FILE` | `logs/<service>.log` | Set by `docker-compose.yml`. Log files are kept in `logs/`, rotated at 10 MB. See [MONITORING.md](docs/MONITORING.md#logs) |
 | `GRAFANA_ADMIN_PASSWORD` | `admin` | Grafana login for user `admin` |
 | `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `ALERT_EMAIL` | off | Grafana alert emails when Gemini fails. See [MONITORING.md](docs/MONITORING.md#email-alerts). |
 | `NODE_EXPORTER_ADDR` | `172.17.0.1` | Docker bridge address node-exporter listens on |
@@ -174,6 +174,7 @@ frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
 monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
 .github/workflows/   CI/CD: test, then publish images to Docker Hub
 docs/               architecture, API, monitoring, evaluation, testing, AI disclosure, walkthrough
+logs/               api.log, worker.log, maintenance.log (git-ignored)
 LICENSE             Business Source License 1.1 (becomes Apache 2.0 on the Change Date)
 documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (rebuilt by docs/build_pdf.py)
 ```

@@ -9,6 +9,9 @@ BASE = os.environ.get("DATABASE_URL", "postgresql+psycopg://invoicelens:invoicel
 TEST_URL = BASE.rsplit("/", 1)[0] + "/invoicelens_test"
 os.environ["DATABASE_URL"] = TEST_URL
 # a separate Redis database too: test metrics counters, locks and jobs must never mix with the app's
+# and no log file: docker compose gives the api service one (./logs/api.log), and test runs
+# started from that service must not fill the real logs
+os.environ["LOG_FILE"] = ""
 os.environ["REDIS_URL"] = re.sub(r"(/\d*)?$", "/15", os.environ.get("REDIS_URL", "redis://redis:6379/0"), count=1)
 
 

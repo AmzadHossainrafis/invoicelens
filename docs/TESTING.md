@@ -4,7 +4,7 @@ Six layers, from fast and isolated to slow and real. The first two run in CI on 
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 268 | **268 passed** (final code, 2026-12-08) |
+| `backend/tests` (pytest) | Unit, API and recovery tests | mocked | 270 | **270 passed** (final code, 2026-12-08) |
 | `backend/scripts/api_smoke.py` | Every API endpoint, live on the running stack | not needed | 49 checks | **49/49** |
 | `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (see note) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
@@ -49,7 +49,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 
 ## What each suite checks
 
-### pytest (268 tests, about 30 s)
+### pytest (270 tests, about 30 s)
 
 | File | Tests | Focus |
 |---|---|---|
@@ -63,7 +63,7 @@ docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwrig
 | `test_metrics.py` | 22 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. Gemini input, output and thinking tokens are counted per call kind, from real SDK response objects, including for answers that are not valid JSON; embedding tokens come from the response total or the per-text counts; a missing count records nothing and raises nothing. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |
 | `test_recovery.py` | 10 | Crashed-worker documents re-queued. Live ones left alone. Give-up after 3 attempts. Lock heartbeat. Embedding-quota cooldown shared across processes. Backfill embeds skipped items and never embeds stubs or sheet dumps, and does nothing without a Gemini key. |
 | `test_fallback.py` | 19 | Gemini's response schema converted to strict JSON Schema for Claude. Page images sent as image blocks. Gemini errors fail over to Claude with the same prompt and schema; a used-up quota fails over at once; each failure reason is counted, with `fallback` = `ok`, `failed` or `off`. No Gemini key goes straight to Claude. Without an Anthropic key nothing changes. When Claude fails too (unreachable, timeout, 500, 429, refusal, cut off, invalid JSON) the original Gemini error stands. Vision extraction fails over with its page images. Claude's tokens are counted. |
-| `test_logging.py` | 11 | Setup is idempotent and quiets HTTP client libraries. Text and JSON formats, log file. One line per request with route, status and duration; `/health` not logged; 5xx logged as errors. Request id generated, or the client's echoed only when safe. Document id carried into extraction threads. A full upload, processing and correction logs document ids, never file names, the API key, notes, values or query strings. |
+| `test_logging.py` | 13 | Setup is idempotent and quiets HTTP client libraries. Text and JSON formats, log file; an unwritable log file falls back to stdout. A shared log file rotates by copy and truncate while a process keeps writing to it. One line per request with route, status and duration; `/health` not logged; 5xx logged as errors. Request id generated, or the client's echoed only when safe. Document id carried into extraction threads. A full upload, processing and correction logs document ids, never file names, the API key, notes, values or query strings. |
 
 ### api_smoke.py (49 checks, about 2 min, no Gemini)
 

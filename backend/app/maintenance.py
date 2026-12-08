@@ -13,6 +13,7 @@ It also fills in search embeddings that were skipped while the embedding API was
 (quota exhausted, outage), so those documents become semantically searchable later.
 """
 import logging
+import os
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -22,7 +23,7 @@ from sqlalchemy.orm import Session
 from .ai.embeddings import EmbeddingUnavailable, cooldown_active, embed_texts, invoice_summary
 from .config import settings
 from .db import SessionLocal, init_db
-from .logging_setup import setup_logging
+from .logging_setup import rotate_logs, setup_logging
 from .jobs import MAX_ATTEMPTS, is_running, new_job_id
 from .models import Document, DocumentPage, Invoice, ProcessingEvent
 from .tasks import MIN_WORDS_TO_EMBED, enqueue_document
@@ -117,6 +118,8 @@ def main() -> None:
             session.rollback()
         finally:
             session.close()
+        if settings.log_file:  # the log files of every service share this folder
+            rotate_logs(os.path.dirname(settings.log_file))
         time.sleep(INTERVAL)
 
 

@@ -131,7 +131,21 @@ To check the setup, open Grafana › Alerting › Contact points › **invoicele
 
 ## Logs
 
-Every backend process (API, workers, maintenance loop) logs to stdout in one format, set up by `backend/app/logging_setup.py`. Read them with `docker compose logs -f api worker maintenance`.
+Every backend process (API, workers, maintenance loop) logs in one format, set up by `backend/app/logging_setup.py`, to two places:
+
+| Where | What | Kept |
+|---|---|---|
+| `logs/` in the project folder: `api.log`, `worker.log` (both workers), `maintenance.log` | The backend services' logs | Across restarts, rebuilds and `docker compose down`. Rotated at 10 MB, 5 old files kept (`api.log.1` … `api.log.5`): at most 60 MB per service |
+| Docker (`docker compose logs`) | Every container, including the web app, Postgres, Redis and Grafana | Only while the container exists. Capped at 3 files of 10 MB per container |
+
+```bash
+tail -f logs/worker.log                    # follow the workers
+grep 227edb99 logs/worker.log*             # one document's whole run, rotated files included
+docker compose logs -f api worker          # the same lines, from Docker
+docker compose logs web                    # services without a log file
+```
+
+The two workers, their job processes and their threads all append to one `worker.log`. Appending is safe from many processes, but Python's rotating file handler is not (each process would rotate on its own). So the files are rotated by the maintenance loop, every 20 s if needed, by copy and truncate, like logrotate's `copytruncate`. If the log folder is not writable, the services log a warning and carry on with Docker's log only. The tests never write to these files.
 
 ```
 2026-12-08 13:25:02 INFO invoicelens.documents [req=5f0c2b9e1d7a4c33] upload accepted: document 8c1f…, pdf, 48213 bytes
@@ -151,7 +165,7 @@ Every backend process (API, workers, maintenance loop) logs to stdout in one for
 |---|---|---|
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. HTTP client libraries are kept at `WARNING` at every level, since they log each call |
 | `LOG_FORMAT` | `text` | `json`: one JSON object per line (`ts`, `level`, `logger`, `msg`, `request_id`, `document_id`, plus fields such as `route`, `status`, `duration_ms`, `pages`, `invoices`), for Loki, Elasticsearch or CloudWatch |
-| `LOG_FILE` | — | Also write to this file inside the container, rotated at 10 MB with 5 kept. Mount a volume to keep it |
+| `LOG_FILE` | set by `docker-compose.yml` | The file to append to. Compose sets one per service, in `logs/` |
 
 ## Design notes
 

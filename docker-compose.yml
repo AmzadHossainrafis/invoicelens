@@ -1,5 +1,12 @@
+# Docker's own log of every container (docker compose logs): at most 3 files of 10 MB each.
+# Without a cap Docker never rotates them, and they grow until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
 services:
   db:
+    logging: *logging
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
@@ -16,24 +23,30 @@ services:
       retries: 10
 
   redis:
+    logging: *logging
     image: redis:7-alpine
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
 
   api:
+    logging: *logging
     build: ./backend
     restart: unless-stopped
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
+    environment:
+      LOG_FILE: /var/log/invoicelens/api.log
     volumes:
       - uploads:/data/uploads
+      - ./logs:/var/log/invoicelens
     ports:
       - "127.0.0.1:8000:8000"
 
   worker:
+    logging: *logging
     build: ./backend
     # an RQ worker with a scheduler (for delayed retries), logging like the API: app/worker.py
     command: ["python", "-m", "app.worker"]
@@ -41,24 +54,32 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
+    environment:
+      LOG_FILE: /var/log/invoicelens/worker.log
     volumes:
       - uploads:/data/uploads
+      - ./logs:/var/log/invoicelens
     restart: unless-stopped
     deploy:
       replicas: 2
 
   maintenance:
+    logging: *logging
     build: ./backend
     command: ["python", "-m", "app.maintenance"]
     env_file: .env
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
+    environment:
+      LOG_FILE: /var/log/invoicelens/maintenance.log
     volumes:
       - uploads:/data/uploads
+      - ./logs:/var/log/invoicelens
     restart: unless-stopped
 
   web:
+    logging: *logging
     build: ./frontend
     restart: unless-stopped
     environment:
@@ -71,6 +92,7 @@ services:
 
   # ---------- monitoring: Prometheus + Grafana (http://localhost:3001) ----------
   prometheus:
+    logging: *logging
     image: prom/prometheus:v2.55.1
     restart: unless-stopped
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
@@ -85,6 +107,7 @@ services:
   # VM usage (CPU, memory, disk, network, load). On the host network so it sees the host's own
   # interfaces; it listens only on the Docker bridge address, which the LAN can't reach.
   node-exporter:
+    logging: *logging
     image: prom/node-exporter:v1.8.2
     restart: unless-stopped
     network_mode: host
@@ -96,6 +119,7 @@ services:
   # Per-container CPU and memory, read from the kernel's cgroups (see the script for why not
   # cAdvisor). Read-only mounts, no Docker socket; root only to read Docker's container folder.
   container-exporter:
+    logging: *logging
     image: python:3.12-alpine
     restart: unless-stopped
     user: "0"
@@ -107,6 +131,7 @@ services:
       - /var/lib/docker/containers:/host/containers:ro
 
   grafana:
+    logging: *logging
     image: grafana/grafana:11.3.0
     restart: unless-stopped
     environment:

@@ -10,3 +10,7 @@ next-env.d.ts
 
 # held-out evaluation set: regenerate with `python eval/generate_dataset.py eval/heldout 777`
 backend/eval/heldout/
+
+# log files written by the backend services (docker compose)
+logs/*
+!logs/.gitkeep

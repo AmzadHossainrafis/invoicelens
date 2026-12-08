@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     log_level: str = "INFO"   # DEBUG | INFO | WARNING | ERROR
     log_format: str = "text"  # text | json (one JSON object per line, for a log collector)
-    log_file: str = ""        # optional: also write logs here, rotated at 10 MB
+    log_file: str = ""        # optional: also append logs here (compose: ./logs/<service>.log)
 
 
 settings = Settings()

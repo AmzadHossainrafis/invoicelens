@@ -65,6 +65,27 @@ def test_json_format_and_log_file(fresh_logging, tmp_path):
     assert "request_id" not in line  # not in a request
 
 
+def test_unwritable_log_file_falls_back_to_stdout(fresh_logging, tmp_path, capsys):
+    setup_logging(level="INFO", fmt="text", file=str(tmp_path / "missing-dir" / "app.log"))
+    assert len(fresh_logging.handlers) == 1  # stdout only, and the process keeps running
+    assert "cannot write the log file, logging to stdout only" in capsys.readouterr().out
+
+
+def test_shared_log_file_rotates_by_copy_and_truncate(tmp_path):
+    log = tmp_path / "worker.log"
+    writer = open(log, "a", encoding="utf-8")  # a process that keeps the file open, as workers do
+    writer.write("old line\n" * 20); writer.flush()
+    (tmp_path / "api.log").write_text("small\n")
+    for i in range(1, 6):
+        (tmp_path / f"worker.log.{i}").write_text(f"backup {i}")
+    assert logging_setup.rotate_logs(str(tmp_path), max_bytes=100, keep=5) == ["worker.log"]
+    assert (tmp_path / "worker.log.1").read_text() == "old line\n" * 20
+    assert (tmp_path / "worker.log.5").read_text() == "backup 4"  # the oldest (backup 5) dropped
+    assert not (tmp_path / "worker.log.6").exists() and (tmp_path / "api.log").read_text() == "small\n"
+    writer.write("new line\n"); writer.close()  # the open writer carries on at the start of the file
+    assert log.read_text() == "new line\n"
+
+
 # ---------- formatters ----------
 
 def test_text_format_shows_context_only_when_there_is_some():

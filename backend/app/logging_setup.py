@@ -3,7 +3,8 @@
   LOG_LEVEL   DEBUG | INFO (default) | WARNING | ERROR
   LOG_FORMAT  text (default, for people: docker compose logs) | json (one JSON object per line,
               for a log collector such as Loki, Elasticsearch or CloudWatch)
-  LOG_FILE    optional: also write to this file, rotated at 10 MB, 5 files kept
+  LOG_FILE    optional: also append to this file (docker compose sets one per service, in ./logs).
+              Many processes may share one file: rotate_logs() rotates it, from the maintenance loop.
 
 Each line carries its context when there is one: the API request id (also returned to the
 client in the X-Request-ID header, so a user's report can be matched to the logs) and the
@@ -16,12 +17,14 @@ What is never logged: API keys, request and response bodies, document text, and 
 import contextvars
 import json
 import logging
-import logging.handlers
+import os
 import re
+import shutil
 import sys
 import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
 document_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("document_id", default=None)
@@ -88,9 +91,15 @@ def setup_logging(level: str | None = None, fmt: str | None = None, file: str | 
 
     formatter = JsonFormatter() if fmt == "json" else TextFormatter()
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    file_error = None
     if file:
-        handlers.append(logging.handlers.RotatingFileHandler(file, maxBytes=10_000_000, backupCount=5,
-                                                             encoding="utf-8"))
+        try:
+            # plain append (O_APPEND): the 2 workers, their job processes and their threads all write
+            # to one file safely. Python's RotatingFileHandler would not: each process would rotate
+            # on its own. rotate_logs() rotates instead, by copy and truncate, like logrotate.
+            handlers.append(logging.FileHandler(file, mode="a", encoding="utf-8"))
+        except OSError as e:  # e.g. the logs folder is not writable: keep running, stdout only
+            file_error = e
     root = logging.getLogger()
     for h in list(root.handlers):  # e.g. a basicConfig made earlier
         root.removeHandler(h)
@@ -108,6 +117,32 @@ def setup_logging(level: str | None = None, fmt: str | None = None, file: str | 
         lg.handlers.clear()
         lg.propagate = True
     logging.getLogger("uvicorn.access").disabled = True  # RequestLogMiddleware logs requests instead
+    if file_error:
+        logging.getLogger("invoicelens").warning("cannot write the log file, logging to stdout only: %s",
+                                                 file_error)
+
+
+def rotate_logs(directory: str, max_bytes: int = 10_000_000, keep: int = 5) -> list[str]:
+    """Rotate every *.log in directory that reached max_bytes: app.log -> app.log.1 ... app.log.<keep>.
+
+    Copy, then truncate in place: the processes writing it keep their open file and, appending,
+    carry on at the new end. Lines written between the copy and the truncate (microseconds) are
+    lost; that is the usual price of copy-truncate. Returns the names of the files rotated."""
+    rotated = []
+    for path in sorted(Path(directory).glob("*.log")):
+        try:
+            if path.stat().st_size < max_bytes:
+                continue
+            for i in range(keep - 1, 0, -1):
+                older = path.with_name(f"{path.name}.{i}")
+                if older.exists():
+                    older.replace(path.with_name(f"{path.name}.{i + 1}"))
+            shutil.copyfile(path, path.with_name(f"{path.name}.1"))
+            os.truncate(path, 0)
+            rotated.append(path.name)
+        except OSError:
+            logging.getLogger("invoicelens").warning("could not rotate %s", path.name, exc_info=True)
+    return rotated
 
 
 # ---------- API requests ----------

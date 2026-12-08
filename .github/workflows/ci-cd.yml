@@ -1,6 +1,6 @@
 # CI/CD: test everything, then publish the images to Docker Hub.
 #
-#   test     every push and pull request: build both images, run the 237 pytest tests,
+#   test     every push and pull request: build both images, run the pytest suite,
 #            start the real stack and check every API endpoint (scripts/api_smoke.py),
 #            validate the monitoring config.
 #   publish  pushes to master and v* tags only, after test passes: push
