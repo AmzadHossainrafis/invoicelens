@@ -2,7 +2,7 @@
 
 AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos, TIFFs, Excel or CSV files. InvoiceLens extracts the invoice fields and line items with Google Gemini, checks every value with plain code, cross-checks documents against each other (PDF↔PDF, PDF↔Excel), and sends anything doubtful to a person for review. Everything is searchable by keyword and by meaning.
 
-**[Documentation (PDF)](docs/InvoiceLens-Documentation.pdf)** · [Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+**[Documentation (PDF)](documentation/InvoiceLens-Documentation.pdf)** · [Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
 
 ## How it works
 
@@ -164,8 +164,8 @@ backend/
 frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
 monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
 .github/workflows/   CI/CD: test, then publish images to Docker Hub
-docs/               architecture, API, monitoring, evaluation, testing, AI disclosure, walkthrough;
-                    InvoiceLens-Documentation.pdf (all of it in one file, rebuilt by docs/build_pdf.py)
+docs/               architecture, API, monitoring, evaluation, testing, AI disclosure, walkthrough
+documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (rebuilt by docs/build_pdf.py)
 ```
 
 ## Security notes

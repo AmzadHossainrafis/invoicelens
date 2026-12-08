@@ -1,4 +1,4 @@
-"""Build docs/InvoiceLens-Documentation.pdf from the Markdown documentation.
+"""Build documentation/InvoiceLens-Documentation.pdf from the Markdown documentation.
 
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work mcr.microsoft.com/playwright/python:v1.49.0-noble \\
     sh -c "pip install -q --user markdown==3.7 playwright==1.49.0 && python docs/build_pdf.py"
@@ -21,7 +21,7 @@ from markdown.extensions.toc import slugify
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "InvoiceLens-Documentation.pdf"
+OUT = ROOT / "documentation" / "InvoiceLens-Documentation.pdf"
 REPO_URL = "https://github.com/AmzadHossainrafis/invoicelens/blob/master/"
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
 
@@ -169,7 +169,7 @@ def main() -> None:
         browser.close()
     print(f"{OUT.relative_to(ROOT)}: {OUT.stat().st_size // 1024} KB, {n} diagrams rendered")
     if os.environ.get("KEEP_HTML"):
-        (ROOT / "docs" / "InvoiceLens-Documentation.html").write_text(page_html, encoding="utf-8")
+        (ROOT / "documentation" / "InvoiceLens-Documentation.html").write_text(page_html, encoding="utf-8")
 
 
 if __name__ == "__main__":
