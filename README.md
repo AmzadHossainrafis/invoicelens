@@ -2,7 +2,20 @@
 
 AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos, TIFFs, Excel or CSV files. InvoiceLens extracts the invoice fields and line items with Google Gemini, checks every value with plain code, cross-checks documents against each other (PDF↔PDF, PDF↔Excel), and sends anything doubtful to a person for review. Everything is searchable by keyword and by meaning.
 
-[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+**[Documentation (PDF)](docs/InvoiceLens-Documentation.pdf)** · [Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
+
+## How it works
+
+![How InvoiceLens works: upload, check the file, read the text, extract with AI, validate, review and search](docs/images/how-it-works.svg)
+
+1. **Upload.** Drop files into the web app, or send them to the REST API. Many files can go at once.
+2. **Check the file.** Before anything is stored, each file is opened and inspected. Wrong types (a Word file, a program, a web page), corrupted or password-protected files, and unreadable photos are refused straight away, with a message saying what to do. Poor but readable photos are accepted and marked for review.
+3. **Read the text.** Accepted files wait in a queue, and background workers pick them up. A digital PDF's text is read directly. Scans and photos are cleaned up and read with OCR. Spreadsheets are read sheet by sheet.
+4. **Extract with AI.** Google Gemini turns the text into structured invoice data: number, date, supplier, customer, subtotal, tax, total, currency and line items. Anything it can't find stays empty rather than guessed, and every value must appear in the document.
+5. **Validate.** Plain code checks the result: totals that don't add up, missing fields, duplicates, and the same invoice disagreeing between documents (PDF against PDF, PDF against Excel).
+6. **Review and search.** Invoices that pass every check are *completed*. The rest are marked *needs review*: a person sees the original page next to the extracted fields, corrects what's wrong and approves it. Everything can be searched by keyword or by meaning.
+
+Everything is stored in PostgreSQL, including the full history of corrections. Prometheus and Grafana track API traffic, VM usage and Gemini token use. The detailed design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## What it does
 
@@ -19,6 +32,7 @@ AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos,
 | **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
 | **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls and input/output/thinking tokens, queue, workers and documents by status. 9 alert rules. |
+| **CI/CD** | GitHub Actions on every push: builds the images, runs the 237 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
 | **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
 
 ## Quick start
@@ -100,6 +114,13 @@ docker compose down -v && docker compose up -d
 docker compose run --rm --no-deps -e E2E_API=http://api:8000 -v $PWD/backend/eval:/app/eval api python eval/run_eval.py
 ```
 
+To rebuild the documentation PDF after changing any Markdown file:
+
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work mcr.microsoft.com/playwright/python:v1.49.0-noble \
+  sh -c "pip install -q --user markdown==3.7 playwright==1.49.0 && python docs/build_pdf.py"
+```
+
 See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright browser test, and [docs/EVALUATION.md](docs/EVALUATION.md) for the metrics.
 
 **Results** on 43 labelled synthetic documents / 53 invoices. Held-out set, generated with an unseen seed and evaluated once:
@@ -143,7 +164,8 @@ backend/
 frontend/           Next.js app (+ e2e/ui_check.py, Playwright)
 monitoring/         Prometheus config and alerts, Grafana dashboard, container exporter
 .github/workflows/   CI/CD: test, then publish images to Docker Hub
-docs/               architecture, evaluation, testing, AI disclosure, walkthrough
+docs/               architecture, API, monitoring, evaluation, testing, AI disclosure, walkthrough;
+                    InvoiceLens-Documentation.pdf (all of it in one file, rebuilt by docs/build_pdf.py)
 ```
 
 ## Security notes

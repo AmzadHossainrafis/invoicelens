@@ -105,7 +105,7 @@ The response schema (`INVOICE_SCHEMA`) makes every field nullable, so "not prese
 
 ## 2. AI used to build InvoiceLens (development)
 
-**Tool:** Claude Code (Anthropic), model Claude Opus 5.5, used in a terminal and VS Code over five days.
+**Tool:** Claude Code (Anthropic), model Claude Opus 5.5, used in a terminal and VS Code over the five-day assignment, then for follow-up work: a project review and its fixes, upload guardrails, monitoring, CI/CD and this documentation.
 
 **How the work was split.** *(Author: please check and adjust this section so it describes your own part accurately.)*
 
@@ -122,6 +122,11 @@ The response schema (`INVOICE_SCHEMA`) makes every field nullable, so "not prese
 - "Test all you have done" / "test whatever you have done" (asked repeatedly at each stage)
 - "Is there any front end?" and "give me the link to test"
 - "Sure, start" (Day 5: evaluation, documentation, walkthrough)
+- After the assignment: "evaluate this", then "fix 1-4 and push"
+- "Add some guardrails: after uploading the document check 1. image quality (you can use cv2) 2. corrupted files", then "add a new guardrail for unsupported file uploads"
+- "I want to use Grafana and Prometheus for monitoring; the backend must have VM usage and API endpoint hit count", then "add monitoring for input token and output token count"
+- "Add a GitHub Actions CI/CD which will test all the endpoints, then create a Docker image and push it to Docker Hub"
+- "Update the documentation PDF and README; provide a simple graphical explanation of what happens in this app"
 
 **Problems the AI-written code had, found by testing rather than assumed correct.** Each one has a regression test now.
 - Relative amount tolerance hid a 15.00 error on a 57,697.00 invoice. Replaced with an absolute tolerance.
@@ -131,6 +136,8 @@ The response schema (`INVOICE_SCHEMA`) makes every field nullable, so "not prese
 - PDF text reconstruction glued two columns together (`2024-70163VAT`), producing a wrong invoice number.
 - A thread-safety bug after an SDK upgrade: parallel threads created duplicate Gemini clients, and one closed the connection pool under the others.
 - A truncated PDF was silently "repaired" and processed as if intact. It is now flagged.
+- Found by the post-assignment review: a duplicate invoice inside one document got its duplicate issue twice; a correction of `NaN` crashed the API with a 500; scheduled retries never ran because the worker had no scheduler; and "reprocess failed" could re-queue a document that was already running.
+- Monitoring: test runs wrote their counters into the live metrics (tests now use their own Redis database), and the worker count included workers that had been killed (now only workers with a recent heartbeat count).
 - In the evaluation dataset generator (also AI-written), receipt-style photos were labelled with a customer name that the image does not show. Only the labels were wrong; the documents were unchanged.
 
 **What was not delegated.** I chose the scope and stack, and judged whether the results were acceptable. All metrics in this repository come from real runs; none were estimated or written by hand.

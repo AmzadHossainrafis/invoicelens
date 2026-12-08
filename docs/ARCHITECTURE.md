@@ -17,6 +17,10 @@ flowchart LR
     M["maintenance loop<br/>every 20 s"] --> PG
     M -- "re-queue lost jobs" --> R
     M -- "backfill embeddings" --> G
+    P[("Prometheus<br/>:9090")] -. "scrape /metrics" .-> A
+    P -. "VM usage" .-> NE["node-exporter"]
+    P -. "container CPU, memory" .-> CE["container-exporter"]
+    GF["Grafana<br/>:3001"] --> P
 ```
 
 | Service | Role |
@@ -26,7 +30,9 @@ flowchart LR
 | `worker` (2 replicas) | Runs the processing pipeline for one document per job. Scale with `docker compose up --scale worker=N`. |
 | `maintenance` | Recovers documents whose worker died, gives up after 3 interrupted attempts, and fills in search embeddings skipped during an embedding outage. |
 | `db` | PostgreSQL 16 with `pgvector` (semantic search) and `pg_trgm` (fuzzy keyword search). |
-| `redis` | RQ job queue, per-document processing locks with heartbeat, embedding-quota cooldown flag. |
+| `redis` | RQ job queue, per-document processing locks with heartbeat, embedding-quota cooldown flag, worker metric counters. |
+| `prometheus`, `grafana` | Metrics and dashboards: API endpoint hits, VM and container usage, pipeline state, Gemini calls and tokens. See [MONITORING.md](MONITORING.md). |
+| `node-exporter`, `container-exporter` | VM (host) metrics, and CPU and memory per container, for Prometheus. |
 
 All ports are bound to `127.0.0.1` only.
 
