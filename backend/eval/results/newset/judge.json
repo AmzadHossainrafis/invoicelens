@@ -1,0 +1,2349 @@
+{
+ "judge_model": "gemini-3.8-flash",
+ "controls": {
+  "cases": 20,
+  "verdicts": 180,
+  "correct": 180,
+  "accuracy": 1.0,
+  "misjudged": []
+ },
+ "invoices": {
+  "labeled": 53,
+  "judged": 52,
+  "not_found": 1
+ },
+ "field_accuracy": {
+  "rules": 0.9622641509433962,
+  "judge": 0.9622641509433962
+ },
+ "agreement": {
+  "binary": 1.0,
+  "kappa": 1.0,
+  "exact_verdict_by_field": {
+   "invoice_number": 1.0,
+   "invoice_date": 1.0,
+   "supplier_name": 1.0,
+   "customer_name": 1.0,
+   "subtotal": 1.0,
+   "tax": 1.0,
+   "total": 1.0,
+   "currency": 1.0
+  }
+ },
+ "verdict_counts": {
+  "rules": {
+   "correct": 398,
+   "correct_null": 9,
+   "hallucinated": 1,
+   "wrong": 8
+  },
+  "judge": {
+   "correct": 398,
+   "correct_null": 9,
+   "hallucinated": 1,
+   "wrong": 8
+  }
+ },
+ "line_items": {
+  "invoices": 42,
+  "rules_all_exact": 0.9523809523809523,
+  "judge_all_correct": 0.9523809523809523,
+  "agreement": 1.0
+ },
+ "disagreements": [],
+ "tokens": {
+  "input": 75514,
+  "output": 11362,
+  "thinking": 33427
+ },
+ "per_invoice": [
+  {
+   "file": "digital_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_02.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_03.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_04.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "hallucinated",
+      "reason": "The label has no subtotal, but the extracted invoice reported 31.05."
+     },
+     "tax": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_05.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_06.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_07.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_08.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_09.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_10.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 8,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "digital_11.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "receipt_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "receipt_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "receipt_02.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "batch_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "long_invoice.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 60,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_00.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_01.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "wrong",
+      "reason": "The extracted supplier name contains a typo ('Steet' instead of 'Steel')."
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_02.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_03.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_04.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "scan_05.pdf",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "wrong",
+      "reason": "The extracted customer name 'Gyberdyne Systems' differs from the label 'Cyberdyne Systems'."
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "photo_00.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 4,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "photo_01.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "photo_02.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 3,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "photo_03.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 4,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "photo_05_poor.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "wrong",
+      "reason": "The extracted invoice number 'INV-3441a' does not match the label 'INV-94434'."
+     },
+     "invoice_date": {
+      "verdict": "wrong",
+      "reason": "The extracted date '2025-08-29' does not match the label '2025-08-20'."
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "wrong",
+      "reason": "The extracted subtotal 18830.21 differs from the ground truth 18820.21."
+     },
+     "tax": {
+      "verdict": "wrong",
+      "reason": "The extracted tax 3766.04 differs from the ground truth 3764.04."
+     },
+     "total": {
+      "verdict": "wrong",
+      "reason": "The extracted total 22596.25 differs from the ground truth 22584.25."
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "some_wrong",
+     "items_correct": 2,
+     "reason": "Two line items had mismatched unit prices and amounts."
+    }
+   }
+  },
+  {
+   "file": "image_00.png",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "some_wrong",
+     "items_correct": 1,
+     "reason": "The amount for the 'Roll-up banner' item was extracted as 41103.4 instead of 11103.4."
+    }
+   }
+  },
+  {
+   "file": "image_01.png",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "wrong",
+      "reason": "Extracted 'Acme Holdings pic' does not match 'Acme Holdings plc' due to a misspelling of the legal suffix."
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "image_02.png",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 5,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "fax_batch.tiff",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "fax_batch.tiff",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "resubmitted_photo.jpg",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 6,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": "The label has no line items."
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": "The label has no line items."
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "ap_ledger_q1.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "payables_export.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "payables_export.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": "The label contains no line items."
+    }
+   }
+  },
+  {
+   "file": "payables_export.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "payables_export.xlsx",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct_null",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "no_items",
+     "items_correct": 0,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "eu_lines.csv",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "eu_lines.csv",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 1,
+     "reason": ""
+    }
+   }
+  },
+  {
+   "file": "eu_lines.csv",
+   "judge": {
+    "fields": {
+     "invoice_number": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "invoice_date": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "supplier_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "customer_name": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "subtotal": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "tax": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "total": {
+      "verdict": "correct",
+      "reason": ""
+     },
+     "currency": {
+      "verdict": "correct",
+      "reason": ""
+     }
+    },
+    "line_items": {
+     "verdict": "all_correct",
+     "items_correct": 2,
+     "reason": ""
+    }
+   }
+  }
+ ]
+}

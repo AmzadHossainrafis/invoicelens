@@ -107,6 +107,8 @@ def chapter(src: str, cid: str, title: str) -> tuple[str, list]:
     text = re.sub(r"\A# .*\n", "", text)  # the file's own title: replaced by the chapter title
     if src == "README.md":  # the links line points at the separate files and at this PDF
         text = re.sub(r"^\*\*\[Documentation \(PDF\)\].*\n", "", text, flags=re.M)
+        # the diagram images: the Architecture chapter that follows has the same diagrams, full size
+        text = re.sub(r"^## Architecture and database schema\n.*?(?=^## )", "", text, flags=re.M | re.S)
     if src == "docs/API.md":  # its own contents list: the PDF has one
         text = re.sub(r"^## Contents\n.*?(?=^## )", "", text, flags=re.M | re.S)
     # wide left-to-right diagrams shrink to unreadable on a portrait page: draw them top-down

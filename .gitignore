@@ -14,3 +14,5 @@ backend/eval/heldout/
 # log files written by the backend services (docker compose)
 logs/*
 !logs/.gitkeep
+# new golden set for the LLM-judge evaluation: regenerate with `python eval/generate_dataset.py eval/newset 20261208`
+backend/eval/newset/

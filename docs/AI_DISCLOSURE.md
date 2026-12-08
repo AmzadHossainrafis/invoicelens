@@ -104,6 +104,10 @@ The response schema (`INVOICE_SCHEMA`) makes every field nullable, so "not prese
 - Rule 6 (issue date, never due date or PO date) was added on Day 5. Real invoices, and the evaluation documents, often print a due date and a PO date next to the issue date.
 - Thinking was disabled after one document took 105 s on a single call. Extraction is reading, not reasoning, and accuracy did not drop: see [EVALUATION.md](EVALUATION.md).
 
+### AI in the evaluation
+
+The evaluation uses an LLM as a second scorer: `gemini-3.8-flash` judges each extracted invoice against its label ([`backend/eval/llm_judge.py`](../backend/eval/llm_judge.py)). It is checked first on control cases with known answers, and its verdicts are compared with the code rules. See [EVALUATION.md](EVALUATION.md#new-golden-set-and-llm-as-a-judge-2026-12-08). Only the synthetic labels and extracted values are sent to it.
+
 ## 2. AI used to build InvoiceLens (development)
 
 **Tool:** Claude Code (Anthropic), model Claude Opus 5.5, used in a terminal and VS Code over the five-day assignment, then for follow-up work: a project review and its fixes, upload guardrails, monitoring, CI/CD and this documentation.

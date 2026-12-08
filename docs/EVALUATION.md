@@ -27,6 +27,80 @@ Final system, on two labelled sets of 43 documents / 53 invoices each:
 - No value was invented on either set.
 - The remaining errors are all on deliberately poor photos and one PNG. All of them were flagged.
 
+A third set, evaluated on 2026-12-08 with an LLM judge, showed that the first two points do not always hold: see the next section.
+
+## New golden set and LLM as a judge (2026-12-08)
+
+A third set was generated from a new seed (`generate_dataset.py eval/newset 20261208`): the same recipe as above, with 43 documents and 53 invoices, none of whose invoice numbers appear in the other sets. It was run through the current system, then scored twice:
+
+1. by the **code rules** in `run_eval.py` (described below under "How a field is scored");
+2. by an **LLM judge**, [`backend/eval/llm_judge.py`](../backend/eval/llm_judge.py).
+
+### How the judge works
+
+- **Model.** `gemini-3.8-flash` (`JUDGE_MODEL`). It is a newer model than the `gemini-2.5-flash` that extracted the values, so no model grades its own answers. (`gemini-2.5-pro` was the first choice; Google no longer offers it to new API users.)
+- **Input.** For each invoice the system found, the judge gets the label and the extraction as JSON. It never sees the rules' verdicts.
+- **Output.** A verdict for each of the 8 fields (`correct`, `correct_null`, `wrong`, `missed`, `hallucinated`), with a one-sentence reason for anything not correct. For line items it gives `all_correct` or `some_wrong`, matching items by quantity, price and amount, with descriptions allowed to be worded differently.
+- **Settings.** Temperature 0, with a JSON schema for the answer.
+
+**The judge is tested first.** 20 control cases are labels altered on purpose, where the right verdict is known:
+
+| Alteration | Must be judged |
+|---|---|
+| Last digit of the invoice number changed | wrong |
+| Total + 1.00 | wrong |
+| Customer removed, or a customer added where there is none | missed / hallucinated |
+| One line amount + 10 | some_wrong |
+| Date written another way (`5 December 2024`) | correct |
+| Supplier written another way (`Ltd` → `Limited`, upper case) | correct |
+| Tax off by 0.004 | correct |
+| Item descriptions reworded and items shuffled | all_correct |
+
+### Results
+
+| Check | Result |
+|---|---|
+| Judge on the control cases | **180 of 180 verdicts right** |
+| Field accuracy: code rules / LLM judge | **96.2% / 96.2%** |
+| Agreement on every field (right or not) | **100%**, Cohen's kappa 1.00 |
+| Exact verdict agreement (all 5 classes) | 100% on every field |
+| Line items all right: rules / judge | 95.2% / 95.2% (agreement 100% of 42 invoices) |
+| Judge cost | 75,514 input, 11,362 output and 33,427 thinking tokens for 72 calls |
+
+The judge and the rules agree on every field of every invoice, and the judge passes every control case. So the rule-based scores in this report are not an artefact of how values are compared. Full output: [`backend/eval/results/newset/`](../backend/eval/results/newset/) (`report.md`, `judge_report.md`, `judge.json`).
+
+### What the system scored on the new set
+
+| Metric | New set | Held-out set |
+|---|---|---|
+| Field accuracy | 96.2% | 98.6% |
+| Invoices found: recall / precision | 98.1% / 100% | 100% / 100% |
+| Line items all exactly right | 95.2% | 93.0% |
+| Invented values | 1 of 11 | 0 of 10 |
+| Planted problems caught | 29/29 | 29/29 |
+| Invoices needing review that were flagged | **14/18** | 16/16 |
+| False alarms | 0 of 34 | 2 of 37 |
+| Median / p95 seconds per document | 6.1 / 16.6 | 9.7 / 17.5 |
+
+Field accuracy by type: 100% on CSV, Excel, receipts, multi-invoice, multi-page, TIFF and ordinary photos; 99.0% on text PDFs; 95.8% on scans and PNGs; 25% on the 2 heavily degraded photos.
+
+**Errors, and which were flagged.** 6 invoices had a wrong value; 2 were flagged for review and 4 were not:
+
+| File | Error | Flagged? | Why |
+|---|---|---|---|
+| `photo_05_poor.jpg` | 5 values misread (e.g. total 22,596.25 for 22,584.25) | yes | arithmetic and image-quality checks |
+| `image_00.png` | one line item misread | yes | line items do not add up |
+| `scan_01.pdf` | supplier "Chittagong Stee**t** Fabricators" | **no** | the OCR text has the same misspelling, so grounding finds it |
+| `scan_05.pdf` | customer "**G**yberdyne Systems" | **no** | same: an OCR misspelling |
+| `image_01.png` | customer "Acme Holdings p**i**c" | **no** | same: an OCR misspelling |
+| `digital_04.pdf` | subtotal 31.05 filled in: the invoice prints no subtotal or tax, only one line of 31.05 and a total of 31.05 | **no** | 31.05 is in the text and adds up, so no check objects; it is counted as invented because the invoice does not print it |
+
+The heavily degraded `photo_04_poor.jpg` was refused at upload as unreadable, so its invoice was not found.
+
+**What this changes.** On the first two sets every wrong value was flagged; on this set 4 were not. Three are names misspelled by OCR, which grounding cannot catch, because the misspelled name is in the text it checks. A second OCR engine for low-confidence pages, or checking names against suppliers seen before, would address them. The amounts are still safe: every misread amount was caught by the arithmetic checks. The one invented subtotal is the correct sum, just not printed on the invoice.
+
+This run used the development database, not an empty one; its duplicate and cross-check results were all as expected (2/2 duplicates, 14/14 verified, 6/6 mismatches).
+
 ## The dataset
 
 Generated by [`backend/eval/generate_dataset.py`](../backend/eval/generate_dataset.py). It is deterministic (same seed, same documents), and labels are exact because every document is rendered from structured ground truth.
@@ -143,4 +217,12 @@ docker compose run --rm --no-deps -e E2E_API=http://api:8000 -e EVAL_DATASET=/ap
   -e EVAL_OUT=/app/eval/results/heldout -v $PWD/backend/eval:/app/eval api python eval/run_eval.py
 ```
 
-`EVAL_RESCORE=1` re-scores documents already in the database without calling Gemini, for example after a metric change.
+```bash
+# new set and the LLM judge
+docker compose run --rm --no-deps -v $PWD/backend/eval:/app/eval api python eval/generate_dataset.py eval/newset 20261208
+docker compose run --rm --no-deps -e E2E_API=http://api:8000 -e EVAL_DATASET=/app/eval/newset \
+  -e EVAL_OUT=/app/eval/results/newset -v $PWD/backend/eval:/app/eval api python eval/run_eval.py
+docker compose run --rm --no-deps -e EVAL_OUT=/app/eval/results/newset -v $PWD/backend/eval:/app/eval api python eval/llm_judge.py
+```
+
+`EVAL_RESCORE=1` re-scores documents already in the database without calling Gemini, for example after a metric change. `llm_judge.py` only reads `pairs.json`, so it can be re-run (for example with another `JUDGE_MODEL`) without processing anything again.

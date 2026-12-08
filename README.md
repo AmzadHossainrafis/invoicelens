@@ -24,16 +24,24 @@ Everything is stored in PostgreSQL, including the full history of corrections. P
 | **Formats:** PDF, JPG, PNG, TIFF, XLSX, XLS, CSV | The type is detected from file content (magic bytes), not just the extension. Multi-page PDFs and TIFFs, and multi-sheet workbooks, are supported. Files up to 50 MB. |
 | **Upload guardrails** | Unsupported files are refused with a fix to try, by name (`.heic`: export as JPEG; `.docx`: save as PDF; `.zip`: unpack it) and by content whatever the name: programs, scripts, web pages, Word/PowerPoint/OpenDocument files, archives, HEIC/WebP/GIF images, macro-enabled and password-protected workbooks. The browser refuses them before uploading. Every file is opened and verified before it is stored: corrupted, truncated, password-protected and look-alike files (a `.docx` renamed `.xlsx`, binary data named `.csv`) are refused with the reason, and cost no processing. OpenCV grades every image and scanned page for blur, darkness, faint writing and resolution: unreadable images are refused, poor ones are accepted with a warning and their invoices go to review (`IMAGE_QUALITY`), and blank pages are skipped. |
 | **Text extraction and OCR** | The PDF text layer is used where it exists. Otherwise Tesseract OCR runs after OpenCV clean-up (upscale, denoise, deskew, adaptive threshold), page by page. Low-quality scans are also read by Gemini vision. |
-| **AI field extraction** | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Gemini 2.5 Flash returns JSON against a fixed schema at temperature 0. Missing values stay `null`, and every value must be found in the source text (grounding), so invented values are flagged. |
+| **AI field extraction** | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Gemini 2.5 Flash returns JSON against a fixed schema at temperature 0, with Claude as an optional fallback when Gemini fails. Missing values stay `null`, and every value must be found in the source text (grounding), so invented values are flagged. |
 | **Validation** | Missing fields, invalid numbers and dates, subtotal + tax = total, quantity × price = amount, line items against the subtotal, tax rate sanity, duplicates, low confidence. Anything with an error sets **needs review**. |
 | **Cross-verification** | Invoices are matched by normalised number across all documents: duplicates, mismatching amounts (with both values shown) and verified matches. |
 | **REST API** | Upload (background processing), status, results, search, manual corrections and approval with history, reprocessing of one or all failed jobs, page images, stats. OpenAPI docs at `/docs`. |
 | **Storage** | PostgreSQL with pgvector: metadata, extracted text per page, results, line items, validation issues, errors and a full processing and correction history. |
 | **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
-| **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls and input/output/thinking tokens, queue, workers and documents by status. 9 alert rules. |
-| **CI/CD** | GitHub Actions on every push: builds the images, runs the 237 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
+| **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls, failures and input/output/thinking tokens, queue, workers and documents by status. 11 alert rules, and email alerts from Grafana when Gemini fails. |
+| **CI/CD** | GitHub Actions on every push: builds the images, runs the 270 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
 | **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
+
+## Architecture and database schema
+
+![Architecture: the browser talks to the Next.js web app, which proxies to the FastAPI API. The API stores files and data in PostgreSQL and queues jobs in Redis; two RQ workers extract invoices with Gemini (Claude as fallback); a maintenance loop recovers lost jobs; Prometheus and Grafana monitor everything and Grafana sends alert emails.](docs/images/architecture.png)
+
+![Database schema: documents have pages, invoices and processing events; invoices have line items and validation issues, and a validation issue can point to a second invoice it was cross-checked against.](docs/images/database-schema.png)
+
+Each service, every table column and the design decisions are explained in [ARCHITECTURE.md](docs/ARCHITECTURE.md). The images are rendered from its Mermaid diagrams: after changing one, run `docs/render_diagrams.py` (the command is at the top of the file).
 
 ## Quick start
 
@@ -119,6 +127,8 @@ docker compose exec api sh -c "pip install -q --user xlwt && python scripts/edge
 # evaluation on a fresh database:
 docker compose down -v && docker compose up -d
 docker compose run --rm --no-deps -e E2E_API=http://api:8000 -v $PWD/backend/eval:/app/eval api python eval/run_eval.py
+# then the LLM judge (Gemini) on that run:
+docker compose run --rm --no-deps -v $PWD/backend/eval:/app/eval api python eval/llm_judge.py
 ```
 
 To rebuild the documentation PDF after changing any Markdown file:
@@ -130,9 +140,9 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work mcr
 
 See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright browser test, and [docs/EVALUATION.md](docs/EVALUATION.md) for the metrics.
 
-### Evaluation: golden dataset and scores
+### Evaluation: golden datasets, code rules and an LLM judge
 
-**Golden dataset.** [`backend/eval/generate_dataset.py`](backend/eval/generate_dataset.py) builds a labelled set of 43 documents holding 53 invoices. Every document is rendered from structured data, and that data is saved as the answer key ([`labels.json`](backend/eval/dataset/labels.json)), so every expected value is exactly known. The set covers every input type the app accepts and the hard cases on purpose:
+**Golden datasets.** [`backend/eval/generate_dataset.py`](backend/eval/generate_dataset.py) builds a labelled set of 43 documents holding 53 invoices. Every document is rendered from structured data, and that data is saved as the answer key ([`labels.json`](backend/eval/dataset/labels.json)), so every expected value is exactly known. The set covers every input type the app accepts and the hard cases on purpose:
 
 - text PDFs in 2 layouts, 4 currencies, US and EU number formats, and 5 date formats;
 - receipts, files holding several invoices, and a 60-line invoice over 2 pages;
@@ -141,31 +151,54 @@ See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright
 - non-invoices (a letter, a packing list) and 3 corrupted files;
 - planted problems: missing fields, wrong totals, a duplicate, and invoices that disagree with the ledger.
 
-A **held-out set** is built the same way from a different seed (different suppliers, numbers and layouts). It was evaluated once, after all changes, and nothing was tuned on it.
+Three sets were built from different seeds, so each has different suppliers, numbers and layouts:
 
-**Scoring.** [`backend/eval/run_eval.py`](backend/eval/run_eval.py) uploads every file to the running system and compares each extracted value with the answer key, using fixed rules in code:
+| Set | Seed | Used for |
+|---|---|---|
+| Development | 20241205 | Finding and fixing problems |
+| Held-out | 777 | Evaluated once, after all fixes; nothing was tuned on it |
+| New | 20261208 | Fresh invoices for the LLM-judge evaluation (2026-12-08) |
 
-- amounts must match to 0.01;
-- invoice numbers and names are compared after removing case, punctuation and words like "Ltd";
-- dates and currencies must be equal.
+**Scoring, two ways.**
 
-No LLM is used as a judge. Every expected value is exact, so a fixed rule gives the same verdict on every run and cannot be talked into accepting a wrong amount.
+1. **Code rules** ([`run_eval.py`](backend/eval/run_eval.py)) compare each extracted value with the answer key. Amounts must match to 0.01. Invoice numbers and names are compared after removing case, punctuation and words like "Ltd". Dates and currencies must be equal.
+2. **LLM as a judge** ([`llm_judge.py`](backend/eval/llm_judge.py)). Gemini (`gemini-3.8-flash`, a different and newer model than the `gemini-2.5-flash` that does the extraction) grades every extracted invoice against its label. It never sees the rules' verdicts. It also judges what fixed rules cannot, such as line-item descriptions worded differently.
 
-**Results** (real Gemini API, full Docker stack, fresh database; last run 2026-12-06):
+The judge is tested before it is trusted. It first grades 20 **control cases**: labels altered on purpose, where the right answer is known in advance. A total off by 1.00 or a changed digit must be "wrong"; "Ltd" for "Limited", the same day in another date format, or reworded item descriptions must be "correct".
 
-| Metric | **Held-out set** | Development set | Baseline (before fixes) |
-|---|---|---|---|
-| Field accuracy (8 fields × 53 invoices) | **98.6%** | 98.8% | 94.3% |
-| Invoices found: recall / precision | **100% / 100%** | 100% / 100% | 96.2% / 100% |
-| Line items all exactly right | **93.0%** | 97.7% | 75.6% |
-| Invented values | **0 of 10** | 0 of 9 | 1 of 8 |
-| Planted problems caught | **29/29** | 29/29 | 26/29 |
-| Invoices needing review that were flagged | **16/16** | 14/14 | — |
-| False alarms | **2 of 37** | 0 of 39 | 1 |
-| Seconds per document (median / p95) | **9.7 / 17.5** | 7.1 / 13.6 | 8.0 / 18.3 |
-| Throughput, 2 workers | **10.4 docs/min** | 14.4 docs/min | 9.1 docs/min |
+**LLM-judge results** (new set, 2026-12-08):
 
-Every wrong value was flagged for review, and none was invented. All remaining errors are on deliberately degraded photos. The Claude fallback model has not been evaluated. The full report, with the error analysis and what each fix changed, is in [docs/EVALUATION.md](docs/EVALUATION.md).
+| Check | Result |
+|---|---|
+| Judge on the control cases | **180 of 180 verdicts right** |
+| Field accuracy: code rules / LLM judge | **96.2% / 96.2%** |
+| Agreement between judge and rules on every field | **100%** (Cohen's kappa 1.00) |
+| Agreement on line items | **100%** of 42 invoices (95.2% all right, by both) |
+
+The two independent scorers reached the same verdict on every field of every invoice, so the scores below do not depend on how they are measured.
+
+**Results on all three sets** (real Gemini API, full Docker stack):
+
+| Metric | **New set** (2026-12-08) | **Held-out set** | Development set | Baseline (before fixes) |
+|---|---|---|---|---|
+| Field accuracy (8 fields × 53 invoices) | **96.2%** | **98.6%** | 98.8% | 94.3% |
+| Invoices found: recall / precision | **98.1% / 100%** | **100% / 100%** | 100% / 100% | 96.2% / 100% |
+| Line items all exactly right | **95.2%** | **93.0%** | 97.7% | 75.6% |
+| Invented values | **1 of 11** | **0 of 10** | 0 of 9 | 1 of 8 |
+| Valid documents processed | **39/40** | **40/40** | 40/40 | 40/40 |
+| Planted problems caught | **29/29** | **29/29** | 29/29 | 26/29 |
+| Invoices needing review that were flagged | **14/18** | **16/16** | 14/14 | — |
+| False alarms | **0 of 34** | **2 of 37** | 0 of 39 | 1 |
+| Seconds per document (median / p95) | **6.1 / 16.6** | **9.7 / 17.5** | 7.1 / 13.6 | 8.0 / 18.3 |
+| Throughput, 2 workers | **12.5 docs/min** | **10.4 docs/min** | 14.4 docs/min | 9.1 docs/min |
+
+**What the new set found.** Every planted problem was caught again, with no false alarms. But 4 of the 6 invoices with a wrong value were **not** sent to review, so "every wrong value is flagged" holds on the first two sets only:
+
+- **OCR misspellings in names**, on two scans and a PNG: "Chittagong Stee**t**", "**G**yberdyne", "Holdings p**i**c". Grounding checks that a value appears in the text, and the misspelled name really is in the OCR text, so it passes.
+- **One filled-in subtotal** (31.05) on a digital PDF that prints no subtotal: it is the correct sum of its single line, but it is not printed on the invoice, so it counts as invented.
+- The 2 invoices that were flagged: a heavily degraded photo with 5 misread values, and a PNG with a misread line item, both caught by the arithmetic checks. The other degraded photo was refused as unreadable.
+
+A second OCR engine for low-confidence pages (RapidOCR) would target the name misspellings. The new set ran on the development database rather than an empty one; its duplicate and cross-check results were all as expected. The Claude fallback model has not been evaluated. The full reports are in [docs/EVALUATION.md](docs/EVALUATION.md) and [backend/eval/results/](backend/eval/results/).
 
 ## CI/CD (GitHub Actions)
 

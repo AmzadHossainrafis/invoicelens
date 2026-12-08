@@ -159,6 +159,7 @@ def main():
     sources = Counter()
     errors = []  # every wrong field, for error analysis
     per_doc = []
+    pairs_out = []  # every label with what the system extracted, for the LLM judge (llm_judge.py)
 
     for d in labels:
         f, cat = d["file"], d["category"]
@@ -176,6 +177,15 @@ def main():
         detection["found"] += sum(1 for _, p in pairs if p)
         detection["extra"] += len(extra)
         for g, p in pairs:
+            pairs_out.append({
+                "file": f, "category": cat,
+                "label": {k: g.get(k) for k in [*FIELDS, "line_items"]},
+                "extracted": None if p is None else {
+                    **{k: p.get(k) for k in FIELDS},
+                    "line_items": [{k: i.get(k) for k in ("description", "quantity", "unit_price", "amount")}
+                                   for i in p["line_items"]]},
+                "rules": None if p is None else {fld: outcome(fld, g.get(fld), p.get(fld)) for fld in FIELDS},
+                "rules_items_exact": None if p is None else items_match(g["line_items"], p["line_items"])[0]})
             if p is None:
                 errors.append({"file": f, "category": cat, "field": "(invoice)", "gt": g["invoice_number"], "pred": "not found"})
                 for fld in FIELDS:
@@ -291,6 +301,7 @@ def main():
     }
     OUT.mkdir(exist_ok=True)
     (OUT / "results.json").write_text(json.dumps(results, indent=1, default=str))
+    (OUT / "pairs.json").write_text(json.dumps(pairs_out, indent=1, default=str))
     (OUT / "report.md").write_text(render(results))
     print(render(results))
 
