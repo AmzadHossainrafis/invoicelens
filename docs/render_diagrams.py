@@ -1,5 +1,5 @@
-"""Render the architecture diagram and the database schema from docs/ARCHITECTURE.md to PNG
-images for the README (docs/images/architecture.png, docs/images/database-schema.png).
+"""Render the architecture, database-schema and processing-pipeline diagrams from
+docs/ARCHITECTURE.md to PNG images for the README (docs/images/*.png).
 
 The Mermaid source in ARCHITECTURE.md stays the single source of truth: after changing a
 diagram, run this again (same container as the PDF build):
@@ -19,7 +19,8 @@ SRC = ROOT / "docs" / "ARCHITECTURE.md"
 OUT = ROOT / "docs" / "images"
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
 # output file -> first line of the Mermaid block it comes from
-DIAGRAMS = {"architecture.png": "flowchart LR", "database-schema.png": "erDiagram"}
+DIAGRAMS = {"architecture.png": "flowchart LR", "database-schema.png": "erDiagram",
+            "processing-pipeline.png": "flowchart TD"}
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <style>body {{ margin: 0; background: #fff; font-family: Arial, sans-serif; }}

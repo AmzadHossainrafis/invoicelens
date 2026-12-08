@@ -59,6 +59,7 @@ pre { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; paddin
       white-space: pre-wrap; overflow-wrap: anywhere; font-size: 7.8pt; line-height: 1.4; }
 pre code { background: none; padding: 0; font-size: inherit; }
 pre.mermaid { background: none; border: none; text-align: center; white-space: pre; break-inside: avoid; }
+img { max-width: 100%; }
 pre.mermaid svg { max-width: 100% !important; height: auto; max-height: 235mm; }
 img { max-width: 100%; }
 blockquote { border-left: 3px solid #cbd5e1; margin: 8px 0; padding: 2px 12px; color: #475569; }
@@ -79,7 +80,9 @@ def read(path: str) -> str:
 
 
 def svg_data_uri(path: Path) -> str:
-    return "data:image/svg+xml;base64," + base64.b64encode(path.read_bytes()).decode()
+    """Images are embedded: the page is built with set_content, which has no base URL."""
+    mime = "image/png" if path.suffix.lower() == ".png" else "image/svg+xml"
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 
 def fix_links(body: str, src: str, cid: str) -> str:
@@ -109,6 +112,8 @@ def chapter(src: str, cid: str, title: str) -> tuple[str, list]:
         text = re.sub(r"^\*\*\[Documentation \(PDF\)\].*\n", "", text, flags=re.M)
         # the diagram images: the Architecture chapter that follows has the same diagrams, full size
         text = re.sub(r"^## Architecture and database schema\n.*?(?=^## )", "", text, flags=re.M | re.S)
+        # the collapsible pipeline diagram: the Architecture chapter has it too
+        text = re.sub(r"^<details>.*?^</details>\n", "", text, flags=re.M | re.S)
     if src == "docs/API.md":  # its own contents list: the PDF has one
         text = re.sub(r"^## Contents\n.*?(?=^## )", "", text, flags=re.M | re.S)
     # wide left-to-right diagrams shrink to unreadable on a portrait page: draw them top-down
@@ -120,7 +125,7 @@ def chapter(src: str, cid: str, title: str) -> tuple[str, list]:
     body = md.convert(text)
     body = re.sub(r'<pre><code class="language-mermaid">(.*?)</code></pre>',
                   r'<pre class="mermaid">\1</pre>', body, flags=re.S)
-    body = re.sub(r'src="([^"]+\.svg)"',
+    body = re.sub(r'src="([^"]+\.(?:svg|png))"',
                   lambda m: f'src="{svg_data_uri(ROOT / posixpath.normpath(posixpath.join(posixpath.dirname(src), m.group(1))))}"',
                   body)
     body = fix_links(body, src, cid)

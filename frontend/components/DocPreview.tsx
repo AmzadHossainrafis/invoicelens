@@ -81,6 +81,14 @@ function ExtractedText({ documentId, from, to }: { documentId: string; from: num
   );
 }
 
+// Excel dates arrive as ISO timestamps at midnight ("2024-06-23T00:00:00.000"): show the date only
+const MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(\.000)?Z?$/;
+function cellText(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  const s = String(v);
+  return MIDNIGHT.exec(s)?.[1] ?? s;
+}
+
 function SheetView({ documentId, sheet, highlight }: { documentId: string; sheet: number; highlight: string | null }) {
   const { data, error } = useApi<DocDetail>(`/documents/${documentId}?include_text=true`);
   if (error) return <div className="alert alert-bad">{error}</div>;
@@ -93,13 +101,15 @@ function SheetView({ documentId, sheet, highlight }: { documentId: string; sheet
     highlight !== null && Object.values(r).some((v) => String(v ?? "").trim() === highlight);
   return (
     <div className="sheet-wrap">
-      <div className="muted small">Sheet “{page?.label}” · {table.rows.length} rows{table.rows.length > 500 && " (first 500 shown)"}</div>
+      <div className="muted small">
+        {page?.label ? <>Sheet “{page.label}” · </> : null}{table.rows.length} rows{table.rows.length > 500 && " (first 500 shown)"}
+      </div>
       <table className="table sheet">
         <thead><tr>{table.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className={isHit(r) ? "hit" : ""}>
-              {table.columns.map((c) => <td key={c}>{r[c] === null || r[c] === undefined ? "" : String(r[c])}</td>)}
+              {table.columns.map((c) => <td key={c}>{cellText(r[c])}</td>)}
             </tr>
           ))}
         </tbody>

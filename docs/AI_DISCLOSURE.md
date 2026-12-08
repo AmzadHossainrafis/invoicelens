@@ -11,7 +11,7 @@ This project used AI in two different ways, and they are kept apart here:
 |---|---|---|
 | Field extraction from document text | `gemini-2.5-flash`, temperature 0, JSON schema output, thinking disabled (`thinking_budget=0`) | `backend/app/ai/extractor.py` |
 | Field extraction from page images (poor scans and photos only) | `gemini-2.5-flash` with image input | `backend/app/ai/extractor.py` (`extract_invoices_vision`) |
-| Mapping unusual spreadsheet headers to invoice fields | `gemini-2.5-flash` (headers + 3 sample rows only) | `backend/app/ai/sheet_extractor.py` |
+| Mapping unusual spreadsheet headers to invoice fields | `gemini-2.5-flash` (headers + 5 sample rows only) | `backend/app/ai/sheet_extractor.py` |
 | Semantic search embeddings | `gemini-embedding-001`, 768 dimensions | `backend/app/ai/embeddings.py` |
 | Fallback for the three generation uses above, only when Gemini fails and `ANTHROPIC_API_KEY` is set | `claude-haiku-5-5`, structured JSON output against the same schema (converted to JSON Schema), thinking disabled; the same prompts and page images | `backend/app/ai/fallback.py` |
 

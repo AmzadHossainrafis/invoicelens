@@ -43,6 +43,56 @@ Everything is stored in PostgreSQL, including the full history of corrections. P
 
 Each service, every table column and the design decisions are explained in [ARCHITECTURE.md](docs/ARCHITECTURE.md). The images are rendered from its Mermaid diagrams: after changing one, run `docs/render_diagrams.py` (the command is at the top of the file).
 
+## Processing pipelines: PDF, image, Excel and CSV
+
+Every file goes through the same four stages. Only the first two depend on the file type:
+
+1. **Check at upload.** The real type is detected from the file's first bytes, not its name. The file is opened and checked before anything is stored. Corrupted, password-protected and unreadable files are refused with the reason.
+2. **Read** the file into pages (one per PDF page, image frame or spreadsheet sheet), then **extract** the invoices. This is where the types differ, as described below.
+3. **Normalise and check.** Numbers in any format (`1,234.56`, `1.234,56`), dates and currencies are normalised. Every value read from a page must appear in that page's text (grounding). Then the validation rules run: missing fields, subtotal + tax = total, quantity × price = amount, duplicates and low confidence.
+4. **Cross-check and index.** The invoice is compared with every stored invoice by its number (PDF against PDF, PDF against Excel), and embedded for semantic search. Anything with an error goes to *needs review*.
+
+The screenshots are from the review screen: the original on the left, the extracted fields and every check on the right.
+
+### PDF
+
+- **Digital PDFs.** PyMuPDF reads the text layer directly, with no OCR. Words are put back into reading order (rows top to bottom, columns kept apart), so a value from a right-hand column is not glued onto the line beside it.
+- **Scanned pages.** A page with fewer than 40 characters of text is treated as a scan. It is rendered at 300 DPI and goes through the image pipeline below, so a PDF can mix text and scanned pages.
+- **Extraction.** The text goes to Gemini 2.5 Flash in chunks of at most 10 pages or 30,000 characters. Gemini returns JSON against a fixed schema at temperature 0, and is told never to guess or calculate a value. One file can hold several invoices, each with its own page range. An invoice split across chunks is merged back together. Blank pages are skipped.
+- **Large and damaged files.** Pages are read one at a time, so a 1,000-page PDF never sits in memory. A truncated PDF that MuPDF can repair is processed, but its invoices are flagged `SOURCE_FILE_DAMAGED`.
+
+![A digital PDF invoice in the review screen: the PDF page next to its extracted fields and 6 line items, all checks passed, and a match with the same invoice in an Excel ledger](docs/images/screenshots/pipeline-pdf.png)
+
+### Images (JPG, PNG, TIFF) and scanned pages
+
+- **Quality grade.** OpenCV grades every image for blur, darkness, faint writing and resolution. An unreadable image is refused at upload. A poor one is accepted, but its invoices are flagged `IMAGE_QUALITY` for review. A blank page is skipped. A multi-page TIFF is read frame by frame.
+- **Clean-up and OCR.** The image is converted to grey, enlarged to at least 1,600 px wide, denoised, straightened (deskew) and thresholded. Tesseract then reads it and reports how confident it is.
+- **Gemini vision for weak OCR.** When OCR confidence is below 0.90 (`VISION_OCR_THRESHOLD`), the page image itself goes to Gemini vision, so photos with shadows, skew or blur are read from the picture rather than from garbled OCR text. Those invoices say "AI-read from image" and carry a `READ_FROM_IMAGE` note telling the reviewer to compare with the original.
+
+![A phone photo of a receipt: OCR confidence was 89%, so Gemini read the image; the customer is missing and flagged, and the line items and totals add up](docs/images/screenshots/pipeline-image.png)
+
+### Excel (XLSX and XLS)
+
+- **Reading.** pandas reads every sheet, with openpyxl for `.xlsx` and xlrd for legacy `.xls`. Each sheet becomes one page. Empty rows and columns are dropped, and up to 50,000 rows are read per sheet. Macro-enabled and password-protected workbooks are refused at upload.
+- **Column mapping.** The system first works out which column holds which field. Common headers (`Invoice No`, `Vendor`, `Net`, `VAT`, `Qty`, …) are matched by a list of synonyms. Only if that cannot find an invoice number and an amount does Gemini see the headers and 5 sample rows, and say which column is which, or that the sheet holds no invoices at all (like the ledger's README sheet).
+- **Rows to invoices.** pandas reads every row. Rows sharing an invoice number become one invoice, and each row can be a line item. **Every value comes straight from a cell, so nothing can be invented.** Ledger invoices are then cross-checked against the PDFs and scans of the same invoices.
+
+![An Excel ledger row in the review screen: the sheet with the row highlighted; its total does not add up, and it disagrees with the scanned PDF of the same invoice, so both errors are shown](docs/images/screenshots/pipeline-excel.png)
+
+### CSV
+
+- **Reading.** The delimiter (comma, semicolon, tab) is detected automatically, and the encoding is tried as UTF-8 (with or without BOM), Windows-1252, then Latin-1. Text that is not really a CSV (a web page or binary data named `.csv`) is refused at upload.
+- **Same as Excel.** After reading, a CSV goes through exactly the same mapping and row grouping. The example below has German headers (`Rechnung`, `Datum`, `Lieferant`, `Kunde`, `Artikel`) and German numbers (`1.234,56`). The synonym list does not know these headers, so Gemini mapped the columns from the headers and sample rows. Two rows with the same invoice number became one invoice with two line items.
+
+![A CSV export with German headers: two rows with the same invoice number grouped into one invoice with 2 line items, totals verified](docs/images/screenshots/pipeline-csv.png)
+
+<details>
+<summary><b>The whole pipeline as a diagram</b> (from <a href="docs/ARCHITECTURE.md#processing-pipeline">ARCHITECTURE.md</a>)</summary>
+
+![Processing pipeline: upload checks, then page extraction by file type (PDF text layer, OCR for scans and images, tables for spreadsheets), AI extraction (text chunks, vision for low-confidence OCR, header mapping for tables), normalisation and grounding, validation, saving, cross-checks, embeddings, and the final status](docs/images/processing-pipeline.png)
+
+</details>
+
 ## Quick start
 
 Requirements: Docker with Compose, and a Gemini API key ([get one](https://aistudio.google.com/apikey)).
