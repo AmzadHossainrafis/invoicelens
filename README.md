@@ -130,13 +130,42 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work mcr
 
 See [docs/TESTING.md](docs/TESTING.md) for every suite, including the Playwright browser test, and [docs/EVALUATION.md](docs/EVALUATION.md) for the metrics.
 
-**Results** on 43 labelled synthetic documents / 53 invoices. Held-out set, generated with an unseen seed and evaluated once:
+### Evaluation: golden dataset and scores
 
-| Field accuracy | Detection | Hallucinated values | Problem invoices flagged for review | False alarms | Median time/doc |
-|---|---|---|---|---|---|
-| 98.6% | 100% recall, 100% precision | 0 | 16/16 | 2 of 37 | 9.7 s |
+**Golden dataset.** [`backend/eval/generate_dataset.py`](backend/eval/generate_dataset.py) builds a labelled set of 43 documents holding 53 invoices. Every document is rendered from structured data, and that data is saved as the answer key ([`labels.json`](backend/eval/dataset/labels.json)), so every expected value is exactly known. The set covers every input type the app accepts and the hard cases on purpose:
 
-Every wrong value the system produced was flagged for review. All remaining errors are on deliberately degraded photos. See [the full report](docs/EVALUATION.md), including the baseline before the evaluation-driven fixes (94.3%).
+- text PDFs in 2 layouts, 4 currencies, US and EU number formats, and 5 date formats;
+- receipts, files holding several invoices, and a 60-line invoice over 2 pages;
+- scans, phone photos (2 heavily degraded), PNG screenshots and a 2-page TIFF;
+- Excel ledgers, and a CSV with German headers and `1.234,56` numbers;
+- non-invoices (a letter, a packing list) and 3 corrupted files;
+- planted problems: missing fields, wrong totals, a duplicate, and invoices that disagree with the ledger.
+
+A **held-out set** is built the same way from a different seed (different suppliers, numbers and layouts). It was evaluated once, after all changes, and nothing was tuned on it.
+
+**Scoring.** [`backend/eval/run_eval.py`](backend/eval/run_eval.py) uploads every file to the running system and compares each extracted value with the answer key, using fixed rules in code:
+
+- amounts must match to 0.01;
+- invoice numbers and names are compared after removing case, punctuation and words like "Ltd";
+- dates and currencies must be equal.
+
+No LLM is used as a judge. Every expected value is exact, so a fixed rule gives the same verdict on every run and cannot be talked into accepting a wrong amount.
+
+**Results** (real Gemini API, full Docker stack, fresh database; last run 2026-12-06):
+
+| Metric | **Held-out set** | Development set | Baseline (before fixes) |
+|---|---|---|---|
+| Field accuracy (8 fields × 53 invoices) | **98.6%** | 98.8% | 94.3% |
+| Invoices found: recall / precision | **100% / 100%** | 100% / 100% | 96.2% / 100% |
+| Line items all exactly right | **93.0%** | 97.7% | 75.6% |
+| Invented values | **0 of 10** | 0 of 9 | 1 of 8 |
+| Planted problems caught | **29/29** | 29/29 | 26/29 |
+| Invoices needing review that were flagged | **16/16** | 14/14 | — |
+| False alarms | **2 of 37** | 0 of 39 | 1 |
+| Seconds per document (median / p95) | **9.7 / 17.5** | 7.1 / 13.6 | 8.0 / 18.3 |
+| Throughput, 2 workers | **10.4 docs/min** | 14.4 docs/min | 9.1 docs/min |
+
+Every wrong value was flagged for review, and none was invented. All remaining errors are on deliberately degraded photos. The Claude fallback model has not been evaluated. The full report, with the error analysis and what each fix changed, is in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## CI/CD (GitHub Actions)
 
