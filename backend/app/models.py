@@ -1,5 +1,9 @@
 """Database schema.
 
+users              accounts (email + argon2id password hash)
+workspaces         a tenant: every document belongs to exactly one workspace
+memberships        user <-> workspace, with a role (owner / admin / member / viewer)
+auth_sessions      login sessions: only a SHA-256 of the token is stored
 documents          one uploaded file
 document_pages     extracted text per page / sheet (with OCR flag and confidence)
 invoices           structured result extracted from a document (one file may hold many)
@@ -12,7 +16,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer,
-                        Numeric, String, Text, func)
+                        Numeric, String, Text, UniqueConstraint, func)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -24,10 +28,60 @@ def _uuid() -> str:
     return str(uuid.uuid4())
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    email: Mapped[str] = mapped_column(String(320), unique=True)  # stored lower-cased
+    name: Mapped[str | None] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Workspace(Base):
+    __tablename__ = "workspaces"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("workspace_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))  # owner / admin / member / viewer
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha256 of the cookie value
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))  # current one
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# Tenant data. workspace_id is copied onto pages and invoices so search, duplicate checks and
+# row-level security filter them directly. NULL only for rows from before accounts existed: no
+# tenant can see those until `python -m app.admin claim-orphans` assigns them to a workspace.
+def _workspace_fk():
+    return mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=True)
+
+
 class Document(Base):
     __tablename__ = "documents"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str | None] = _workspace_fk()
+    uploaded_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     filename: Mapped[str] = mapped_column(String(512))
     stored_path: Mapped[str] = mapped_column(String(1024))
     file_type: Mapped[str] = mapped_column(String(16))  # pdf/image/xlsx/xls/csv
@@ -57,6 +111,7 @@ class DocumentPage(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[str | None] = _workspace_fk()
     page_no: Mapped[int] = mapped_column(Integer)  # 1-based; for spreadsheets = sheet index
     label: Mapped[str | None] = mapped_column(String(256))  # sheet name
     text: Mapped[str] = mapped_column(Text, default="")
@@ -75,6 +130,7 @@ class Invoice(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[str | None] = _workspace_fk()
     page_start: Mapped[int | None] = mapped_column(Integer)
     page_end: Mapped[int | None] = mapped_column(Integer)
     invoice_number: Mapped[str | None] = mapped_column(String(128))
@@ -138,6 +194,7 @@ class ProcessingEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     event: Mapped[str] = mapped_column(String(64))  # status_change / error / correction / retry
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))  # who, if a person
     detail: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

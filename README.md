@@ -32,7 +32,8 @@ Everything is stored in PostgreSQL, including the full history of corrections. P
 | **Search** | Keyword (full-text and partial match), semantic (Gemini embeddings and pgvector) and hybrid (rank fusion). |
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
 | **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls, failures and input/output/thinking tokens, queue, workers and documents by status. 11 alert rules, and email alerts from Grafana when Gemini fails. |
-| **CI/CD** | GitHub Actions on every push: builds the images, runs the 270 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
+| **Accounts and workspaces** | Sign up and sign in. Each account gets a private workspace: only its members see its documents, invoices and search results, and duplicate and cross-document checks never look outside it. Teams share a workspace with roles (viewer, member, admin, owner); members correct only what they uploaded. Isolation is enforced twice: by every query, and by PostgreSQL row-level security. |
+| **CI/CD** | GitHub Actions on every push: builds the images, runs the 300 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
 | **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
 
 ## Architecture and database schema
@@ -102,8 +103,12 @@ cp .env.example .env          # then set GEMINI_API_KEY (and change API_KEY)
 docker compose up -d --build
 ```
 
-- App: <http://localhost:3000>
-- API docs: <http://localhost:8000/docs> (send `X-API-Key: <API_KEY>`)
+- App: <http://localhost:3000>. **Create an account** (top right): you get a private workspace.
+- API docs: <http://localhost:8000/docs> (send `X-API-Key: <API_KEY>` and a session token, see [API](#api))
+
+**Upgrading an installation from before accounts existed?** Its documents belong to no workspace,
+so nobody sees them. Sign up, then move them into your workspace once:
+`docker compose exec api python -m app.admin claim-orphans you@example.com`.
 
 - Monitoring: <http://localhost:3001> (Grafana, user `admin`, password `GRAFANA_ADMIN_PASSWORD`) and <http://localhost:9090> (Prometheus). See [MONITORING.md](docs/MONITORING.md).
 
@@ -124,6 +129,10 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 | `VISION_OCR_THRESHOLD` | `0.90` | See above |
 | `MAX_UPLOAD_MB` | `50` | Upload limit per file |
 | `API_KEY` | `change-me` | Shared key clients send as `X-API-Key`. The web app adds it server-side. |
+| `SESSION_DAYS` | `14` | How long a sign-in lasts (set it for both `api` and `web`) |
+| `LOGIN_ATTEMPTS_PER_15MIN` | `10` | Failed sign-ins per email address from one client IP; 5× that per IP, and 10× per email address from all IPs. Successful sign-ins are not counted. |
+| `SIGNUPS_PER_HOUR_PER_IP` | `20` | Account creation limit per client IP |
+| `TRUST_PROXY_HOPS` | `0` | Reverse proxies in front of `web` that append to `X-Forwarded-For`. With `0` the client address is the TCP peer and a client-sent `X-Forwarded-For` is ignored. Set `1` behind one proxy. |
 | `ANTHROPIC_API_KEY` | — | Optional. Turns on the fallback model: requests Gemini cannot answer go to Claude. Invoice content is then also sent to Anthropic. |
 | `FALLBACK_MODEL` | `claude-haiku-5-5` | Fallback model |
 | `GEMINI_ATTEMPTS_BEFORE_FALLBACK` | `2` | Gemini tries before failing over (a used-up quota fails over at once) |
@@ -137,10 +146,14 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 
 ## API
 
-All endpoints except `/health` require `X-API-Key`. See the **[API reference](docs/API.md)** for parameters, real request/response examples, objects and error codes, or the interactive docs at `/docs`.
+All endpoints except `/health` and `/metrics` require `X-API-Key`. Every data endpoint also needs a signed-in user, `Authorization: Bearer <token>`, and only ever sees that user's current workspace: another workspace's documents and invoices answer `404`, as if they didn't exist. See the **[API reference](docs/API.md)** for parameters, real request/response examples, objects and error codes, or the interactive docs at `/docs`.
 
 | Method and path | Purpose |
 |---|---|
+| `POST /auth/signup`, `POST /auth/login` | Create an account (with its personal workspace) or sign in. Returns a session token. |
+| `POST /auth/logout`, `GET /auth/me` | End the session; who is signed in, the current workspace and role |
+| `POST /auth/workspace` | Switch the session to another workspace you belong to |
+| `GET /workspace/members`, `POST`, `PATCH /{user_id}`, `DELETE /{user_id}` | Members and roles of the current workspace (changes: admins) |
 | `POST /documents` | Upload one or more files (`multipart`, field `files`). Returns `202` with document ids. Processing runs in the background. |
 | `GET /documents` | List with status, type and filename filters |
 | `GET /documents/{id}` | Status, pages, invoices, issues, history |
@@ -157,12 +170,15 @@ All endpoints except `/health` require `X-API-Key`. See the **[API reference](do
 
 ```bash
 KEY=change-me
-curl -H "X-API-Key: $KEY" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" localhost:8000/documents
-curl -H "X-API-Key: $KEY" localhost:8000/documents/<id>
-curl -H "X-API-Key: $KEY" "localhost:8000/invoices?needs_review=true"
-curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
+TOKEN=$(curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+     -d '{"email": "you@example.com", "password": "your password"}' localhost:8000/auth/login | jq -r .token)
+H=(-H "X-API-Key: $KEY" -H "Authorization: Bearer $TOKEN")
+curl "${H[@]}" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" localhost:8000/documents
+curl "${H[@]}" localhost:8000/documents/<id>
+curl "${H[@]}" "localhost:8000/invoices?needs_review=true"
+curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
      -d '{"total": 1452.00, "note": "checked with supplier"}' localhost:8000/invoices/<id>
-curl -H "X-API-Key: $KEY" "localhost:8000/search?q=office%20furniture&mode=hybrid"
+curl "${H[@]}" "localhost:8000/search?q=office%20furniture&mode=hybrid"
 ```
 
 Document status: `queued → processing → extracting_fields → completed | needs_review | failed`.
@@ -293,7 +309,10 @@ documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (reb
 
 ## Security notes
 
-- **There is no user login.** A single shared API key protects the API. The browser never sees it: the Next.js server adds it to each proxied call, and only allow-listed API paths are forwarded.
+- **Accounts and workspaces.** Every user signs in, and every document belongs to one workspace. Each account gets a personal workspace at sign-up: what you upload there, only you can see. A workspace can have more members, with roles: **viewers** read, **members** upload and correct what they uploaded, **admins** correct anything and manage members, **owners** also manage owners.
+- **Isolation in two layers.** Every query filters by the caller's workspace, and PostgreSQL row-level security enforces it again: user requests run as a restricted database role that can only see the current workspace's rows, and can't read accounts at all. Duplicate checks, cross-document checks and search never look outside the workspace. Each workspace's files are stored in a folder of their own. Isolation is tested for every endpoint (`tests/test_isolation.py`).
+- **Passwords and sessions.** Passwords are hashed with argon2id. A session is a random 256-bit token; the database stores only its SHA-256. The web app keeps it in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS) that page scripts can't read, and refuses state-changing requests from other sites. Failed sign-ins are rate-limited per email and IP, per IP and per email, and a wrong email or password gets the same answer. The client IP comes from the TCP connection, or from the trusted proxies set with `TRUST_PROXY_HOPS`, never from a header the browser sends. Corrections and approvals record who made them.
+- **The API key stays server-side.** The browser never sees it: the Next.js server adds it to each proxied call, and only allow-listed API paths are forwarded.
 - All ports bind to `127.0.0.1`. Containers run as non-root users.
 - Uploads are checked for allowed extension, matching content, size and emptiness. Stored files get random names. Error messages never include server paths.
 - SQL goes through SQLAlchemy with bound parameters, and `LIKE` patterns are escaped.
@@ -304,7 +323,7 @@ documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (reb
 - **Very poor photos are the weak spot.** In evaluation, Gemini vision read some digits wrong on photos with OCR confidence below 0.4. These invoices are always sent to review, but the values need a human.
 - **The evaluation data is synthetic.** It is varied and deliberately hard, but it is generated, not real supplier invoices. See [EVALUATION.md](docs/EVALUATION.md#limitations-of-this-evaluation).
 - **Free-tier quotas.** Gemini's free tier allows about 500 generation requests per day; one full evaluation run uses several dozen. When the daily quota runs out, documents fail within seconds with "Processing failed" (the cause is in the worker log: `docker compose logs worker`), and **Reprocess failed** re-runs them after the reset. When the embedding quota runs out, semantic search pauses and documents are embedded automatically later, while extraction continues.
-- **Not production-hardened.** There are no user accounts or roles, files are stored on a local volume rather than object storage, there is no virus scanning, and startup DDL is used instead of migrations.
+- **Not production-hardened yet.** Accounts have no email verification or password reset yet (they need email sending), members are added by email rather than invited, files are stored on a local volume rather than object storage, there is no virus scanning, and startup DDL is used instead of migrations.
 - Handwritten invoices and languages other than English with non-Latin scripts were not evaluated.
 
 ## License

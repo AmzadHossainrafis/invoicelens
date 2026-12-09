@@ -30,6 +30,19 @@ if os.environ.get("REQUIRE_DB") and not DB_AVAILABLE:  # CI: database tests must
     raise RuntimeError("REQUIRE_DB is set but Postgres is not reachable at " + BASE.split("@")[-1])
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Tests sign up many accounts from one 'client': start each test with fresh counters."""
+    try:
+        from app.jobs import redis_conn
+        r = redis_conn()
+        for k in r.scan_iter("ratelimit:*"):
+            r.delete(k)
+    except Exception:  # noqa: BLE001  no Redis: the rate limiter fails open anyway
+        pass
+    yield
+
+
 @pytest.fixture
 def db_session():
     if not DB_AVAILABLE:

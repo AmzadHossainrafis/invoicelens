@@ -1,123 +1,174 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import UploadZone from "@/components/UploadZone";
-import { Empty, ErrorBox, StatusBadge } from "@/components/ui";
-import { api, BUSY, DocSummary, fmtBytes, fmtMs, fmtTime, qs, Stats } from "@/lib/api";
+import { useSession } from "@/components/Session";
+import { fmtMs, Stats } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
-const FILTERS = [
-  { value: "", label: "All" },
-  { value: "needs_review", label: "Needs review" },
-  { value: "completed", label: "Completed" },
-  { value: "failed", label: "Failed" },
+const REPO = "https://github.com/AmzadHossainrafis/invoicelens";
+
+const STEPS = [
+  {
+    title: "Upload",
+    text: "Drop in many files at once. Each one is opened and checked before it is stored: corrupted, "
+      + "password-protected and disguised files are refused with the reason.",
+  },
+  {
+    title: "Read",
+    text: "Digital PDFs give their text directly. Scans and photos are cleaned with OpenCV and read with OCR; "
+      + "when OCR is unsure, Gemini reads the image. Spreadsheets are read cell by cell.",
+  },
+  {
+    title: "Extract",
+    text: "Gemini returns the invoice fields and line items as JSON. A value that is not on the document stays "
+      + "empty: it is never guessed. Claude can take over if Gemini fails.",
+  },
+  {
+    title: "Validate",
+    text: "Plain code, not AI, checks every invoice: the arithmetic, missing fields, duplicates, and whether "
+      + "each value really appears in the document.",
+  },
+  {
+    title: "Review and search",
+    text: "Anything doubtful goes to a person, who sees the original next to the fields and corrects them. "
+      + "Everything is searchable by keyword or by meaning.",
+  },
 ];
 
-export default function DocumentsPage() {
-  const [status, setStatus] = useState("");
-  const [q, setQ] = useState("");
-  const docs = useApi<{ total: number; documents: DocSummary[] }>(
-    `/documents${qs({ status, q, limit: 100 })}`,
-    // live progress: refresh every 3 s (paused while the tab is hidden)
-    { intervalMs: 3000, poll: () => true },
-  );
-  const stats = useApi<Stats>("/stats", { intervalMs: 5000, poll: () => true });
-  const [retrying, setRetrying] = useState(false);
+const FORMATS = [
+  { type: "pdf", name: "PDF", text: "Digital and scanned, mixed in one file; several invoices per file; long files read page by page." },
+  { type: "image", name: "JPG · PNG · TIFF", text: "Phone photos, screenshots and multi-page faxes, graded for quality." },
+  { type: "xlsx", name: "XLSX · XLS", text: "Every sheet of a workbook. Columns are recognised from the headers." },
+  { type: "csv", name: "CSV", text: "Delimiter and encoding detected; headers and number formats in other languages." },
+];
 
-  const busy = docs.data?.documents.filter((d) => BUSY.includes(d.status)).length ?? 0;
-  const failed = stats.data?.documents_by_status.failed ?? 0;
+const CHECKS = [
+  ["Arithmetic", "Line items add up to the subtotal, and subtotal + tax equals the total."],
+  ["Missing fields", "No invoice number, date, supplier or total: flagged, never filled in."],
+  ["Grounding", "Every extracted value must appear in the document's text, so an invented value is caught."],
+  ["Duplicates", "The same invoice uploaded twice, even as a different file type."],
+  ["Cross-checks", "Invoices matched by number across documents: a PDF against a scan or an Excel ledger."],
+  ["Image quality", "Poor photos are read but sent to review; unreadable ones are refused at upload."],
+];
 
-  async function retryFailed() {
-    setRetrying(true);
-    try {
-      await api("/documents/reprocess-failed", { method: "POST" });
-      docs.reload();
-    } finally {
-      setRetrying(false);
-    }
-  }
+export default function HomePage() {
+  const { me } = useSession();
+  // signed out: no stats call (it would send the visitor to the sign-in page)
+  const stats = useApi<Stats>(me ? "/stats" : null, { intervalMs: 10000, poll: () => true });
+  const s = stats.data;
 
   return (
-    <>
-      <h1>Documents</h1>
-
-      {stats.data && (
-        <div className="stats">
-          <Stat label="Documents" value={stats.data.documents} />
-          <Stat label="Invoices extracted" value={stats.data.invoices} />
-          <Stat label="Need review" value={stats.data.invoices_needing_review} tone="warn" href="/invoices?needs_review=true" />
-          <Stat label="Failed" value={failed} tone={failed ? "bad" : undefined} />
-          <Stat label="Avg. processing" value={fmtMs(stats.data.avg_processing_ms)} />
-        </div>
-      )}
-
-      <UploadZone onUploaded={() => { docs.reload(); stats.reload(); }} />
-
-      <section className="card">
-        <div className="toolbar">
-          <div className="segmented" role="tablist" aria-label="Filter by status">
-            {FILTERS.map((f) => (
-              <button key={f.value} role="tab" aria-selected={status === f.value}
-                className={status === f.value ? "active" : ""} onClick={() => setStatus(f.value)}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <input className="input" type="search" placeholder="Filter by file name…" value={q}
-            onChange={(e) => setQ(e.target.value)} aria-label="Filter by file name" />
-          <div className="spacer" />
-          {busy > 0 && <span className="muted"><span className="spinner" aria-hidden /> {busy} processing</span>}
-          {failed > 0 && (
-            <button className="btn" onClick={retryFailed} disabled={retrying}>
-              {retrying ? "Retrying…" : `Retry ${failed} failed`}
-            </button>
+    <div className="home">
+      <section className="hero">
+        <div className="hero-text">
+          <p className="eyebrow">Document intelligence for accounts payable</p>
+          <h1>Invoices in any format, turned into checked, searchable data</h1>
+          <p className="lead">
+            InvoiceLens reads PDFs, scans, phone photos, Excel workbooks and CSV files, extracts every invoice
+            with AI, checks each value with plain code, and sends only the doubtful ones to a person.
+          </p>
+          {me === null ? (
+            <div className="btn-row">
+              <Link href="/signup" className="btn btn-primary btn-lg">Create a free account</Link>
+              <Link href="/login" className="btn btn-lg">Sign in</Link>
+            </div>
+          ) : (
+            <div className="btn-row">
+              <Link href="/documents" className="btn btn-primary btn-lg">Upload documents</Link>
+              <Link href="/invoices?needs_review=true" className="btn btn-lg">Review queue</Link>
+              <Link href="/search" className="btn btn-lg">Search</Link>
+            </div>
           )}
         </div>
-
-        <ErrorBox message={docs.error} />
-        {docs.data && docs.data.documents.length === 0 ? (
-          <Empty>No documents yet. Upload some invoices above.</Empty>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>File</th><th>Status</th><th className="num">Pages</th><th className="num">Invoices</th>
-                  <th className="num">Time</th><th>Uploaded</th>
-                </tr>
-              </thead>
-              <tbody>
-                {docs.data?.documents.map((d) => (
-                  <tr key={d.id}>
-                    <td>
-                      <Link href={`/documents/${d.id}`} className="file-link">
-                        <span className={`ftype ftype-${d.file_type}`}>{d.file_type}</span>{d.filename}
-                      </Link>
-                      <div className="muted small">{fmtBytes(d.size_bytes)}</div>
-                      {d.error && <div className="small text-bad">{d.error}</div>}
-                    </td>
-                    <td><StatusBadge status={d.status} /></td>
-                    <td className="num">{d.page_count ?? "—"}</td>
-                    <td className="num">{d.invoice_count ?? 0}</td>
-                    <td className="num">{fmtMs(d.processing_ms)}</td>
-                    <td className="muted small">{fmtTime(d.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {me && s && (
+          <div className="hero-stats" aria-label="Your workspace">
+            <div className="muted small">In {me.workspace?.name ?? "your workspace"}</div>
+            <HeroStat value={s.documents} label="documents" />
+            <HeroStat value={s.invoices} label="invoices extracted" />
+            <HeroStat value={s.invoices_needing_review} label="waiting for review" href="/invoices?needs_review=true" />
+            <HeroStat value={fmtMs(s.avg_processing_ms)} label="average per document" />
           </div>
         )}
       </section>
-    </>
+
+      <section>
+        <h2 className="home-h2">How it works</h2>
+        <ol className="steps">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="step">
+              <span className="step-no" aria-hidden>{i + 1}</span>
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="muted small">
+          Uploads return at once. The work happens in background workers, and the status updates live.
+          Your documents are private to your workspace.
+        </p>
+      </section>
+
+      <div className="home-cols">
+        <section>
+          <h2 className="home-h2">What it reads</h2>
+          <ul className="format-list">
+            {FORMATS.map((f) => (
+              <li key={f.name}>
+                <span className={`ftype ftype-${f.type}`}>{f.type === "image" ? "img" : f.type}</span>
+                <div><strong>{f.name}</strong><div className="muted">{f.text}</div></div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="home-h2">What it checks</h2>
+          <ul className="check-list">
+            {CHECKS.map(([name, text]) => (
+              <li key={name}><strong>{name}.</strong> <span className="muted">{text}</span></li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section>
+        <h2 className="home-h2">What it extracts</h2>
+        <div className="card field-chips">
+          {["Invoice number", "Invoice date", "Supplier", "Customer", "Subtotal", "Tax", "Total", "Currency",
+            "Line items"].map((f) => <span key={f} className="badge badge-neutral">{f}</span>)}
+          <p className="muted small">
+            Each field has a confidence score, shown next to the original page or spreadsheet rows.
+            Corrections are re-validated and kept in the invoice&apos;s history.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="home-h2">Measured on labelled invoices</h2>
+        <div className="measured">
+          <Measure value="96–99%" label="field accuracy on 3 labelled test sets" />
+          <Measure value="29 / 29" label="planted problems caught on every set" />
+          <Measure value="~10 s" label="median time per document" />
+          <Measure value="300" label="automated tests, run on every push" />
+        </div>
+        <p className="muted small">
+          Scored by code rules and checked by an LLM judge. The weak spots are reported too: see
+          the <a href={`${REPO}#evaluation-golden-datasets-code-rules-and-an-llm-judge`}>evaluation</a>.
+        </p>
+      </section>
+    </div>
   );
 }
 
-function Stat({ label, value, tone, href }: { label: string; value: number | string; tone?: string; href?: string }) {
-  const body = (
-    <>
-      <div className={`stat-value${tone ? ` text-${tone}` : ""}`}>{value}</div>
+function HeroStat({ value, label, href }: { value: number | string; label: string; href?: string }) {
+  const body = <><span className="hero-stat-value">{value}</span> <span className="muted">{label}</span></>;
+  return href ? <Link href={href} className="hero-stat hero-stat-link">{body}</Link> : <div className="hero-stat">{body}</div>;
+}
+
+function Measure({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="stat">
+      <div className="stat-value">{value}</div>
       <div className="stat-label">{label}</div>
-    </>
+    </div>
   );
-  return href ? <Link href={href} className="stat stat-link">{body}</Link> : <div className="stat">{body}</div>;
 }

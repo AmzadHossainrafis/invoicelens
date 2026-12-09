@@ -9,11 +9,11 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import exists, func, literal_column, or_, select
+from sqlalchemy import exists, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
 from ..ai.embeddings import embed_query
-from ..db import get_session
+from ..auth import Ctx, tenant
 from ..models import Document, DocumentPage, Invoice, LineItem
 from .common import invoice_brief, require_api_key
 from .invoices import _like
@@ -53,10 +53,10 @@ def collapse_pages(hits: list[dict]) -> list[dict]:
     return out
 
 
-def keyword_search(session: Session, q: str, k: int) -> list[dict]:
+def keyword_search(session: Session, workspace_id: str, q: str, k: int) -> list[dict]:
     hits = []
     like = _like(q)
-    invs = session.scalars(select(Invoice).where(or_(
+    invs = session.scalars(select(Invoice).where(Invoice.workspace_id == workspace_id, or_(
         Invoice.invoice_number.ilike(like), Invoice.supplier_name.ilike(like),
         Invoice.customer_name.ilike(like),
         exists().where(LineItem.invoice_id == Invoice.id, LineItem.description.ilike(like)),
@@ -66,7 +66,8 @@ def keyword_search(session: Session, q: str, k: int) -> list[dict]:
     tsq = func.websearch_to_tsquery("simple", q)
     tsv = literal_column("document_pages.tsv")
     ranked = (select(DocumentPage.id, func.ts_rank(tsv, tsq).label("rank"))
-              .where(tsv.op("@@")(tsq)).order_by(literal_column("rank").desc()).limit(k * 5).subquery())
+              .where(DocumentPage.workspace_id == workspace_id, tsv.op("@@")(tsq))
+              .order_by(literal_column("rank").desc()).limit(k * 5).subquery())
     rows = session.execute(
         select(DocumentPage, Document.filename, ranked.c.rank,
                func.ts_headline("simple", DocumentPage.text, tsq,
@@ -77,17 +78,25 @@ def keyword_search(session: Session, q: str, k: int) -> list[dict]:
     return collapse_pages(hits)
 
 
-def semantic_search(session: Session, q: str, k: int) -> list[dict]:
+def semantic_search(session: Session, workspace_id: str, q: str, k: int) -> list[dict]:
     vec = embed_query(q)
     hits = []
+    # The HNSW index finds the nearest vectors first and filters by workspace after: without an
+    # iterative scan, a small workspace in a large database would get few or no results.
+    session.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
     dist = Invoice.embedding.cosine_distance(vec)
-    for inv, d in session.execute(select(Invoice, dist).where(Invoice.embedding.is_not(None))
+    for inv, d in session.execute(select(Invoice, dist).where(Invoice.workspace_id == workspace_id,
+                                                              Invoice.embedding.is_not(None))
                                   .order_by(dist).limit(k)).all():
-        hits.append(_invoice_hit(inv, 1 - d))
+        if d == d:  # NaN for a zero vector: no meaningful similarity
+            hits.append(_invoice_hit(inv, 1 - d))
     pdist = DocumentPage.embedding.cosine_distance(vec)
     for p, fn, d in session.execute(select(DocumentPage, Document.filename, pdist).join(Document)
-                                    .where(DocumentPage.embedding.is_not(None))
+                                    .where(DocumentPage.workspace_id == workspace_id,
+                                           DocumentPage.embedding.is_not(None))
                                     .order_by(pdist).limit(k * 5)).all():
+        if d != d:
+            continue
         hits.append(_page_hit(p, fn, 1 - d, " ".join(p.text.split())[:240]))
     return collapse_pages(sorted(hits, key=lambda h: -h["score"]))
 
@@ -106,20 +115,21 @@ def rrf(*lists: list[dict]) -> list[dict]:
 @router.get("/search", summary="Keyword, semantic or hybrid search")
 def search(q: str = Query(..., min_length=1, max_length=500),
            mode: Literal["keyword", "semantic", "hybrid"] = "hybrid",
-           limit: int = Query(20, ge=1, le=100), session: Session = Depends(get_session)):
+           limit: int = Query(20, ge=1, le=100), ctx: Ctx = Depends(tenant)):
+    session, ws = ctx.db, ctx.workspace_id
     warning = None
     if mode == "keyword":
-        hits = keyword_search(session, q, limit)
+        hits = keyword_search(session, ws, q, limit)
     elif mode == "semantic":
         try:
-            hits = semantic_search(session, q, limit)
+            hits = semantic_search(session, ws, q, limit)
         except Exception as e:
             log.warning("semantic search failed", exc_info=True)
             raise HTTPException(503, "Semantic search failed") from e
     else:
-        kw = keyword_search(session, q, limit)
+        kw = keyword_search(session, ws, q, limit)
         try:
-            hits = rrf(kw, semantic_search(session, q, limit))
+            hits = rrf(kw, semantic_search(session, ws, q, limit))
         except Exception as e:
             log.warning("semantic part of hybrid search failed", exc_info=True)
             hits, warning = kw, "Semantic search failed; showing keyword results only"

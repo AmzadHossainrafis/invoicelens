@@ -85,6 +85,8 @@ services:
     environment:
       BACKEND_URL: http://api:8000
       API_KEY: ${API_KEY:-change-me}
+      SESSION_DAYS: ${SESSION_DAYS:-14}  # cookie lifetime: the same as the API's session lifetime
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}  # proxies in front of web that append to X-Forwarded-For
     depends_on:
       - api
     ports:

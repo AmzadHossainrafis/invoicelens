@@ -5,15 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import asc, desc, exists, func, or_, select
-from sqlalchemy.orm import Session
 
 from ..ai.embeddings import embed_texts, invoice_summary
 from ..ai.normalize import parse_currency, parse_date
-from ..db import get_session
+from ..auth import Ctx, tenant
 from ..models import Document, Invoice, LineItem, ProcessingEvent, ValidationIssue
 from ..validation.crosscheck import refresh_review_flags
 from ..validation.service import resync_doc_status, revalidate
-from .common import get_or_404, invoice_brief, invoice_out, num, require_api_key
+from .common import events_out, invoice_brief, invoice_out, num, owned, require_api_key
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["invoices"])
 log = logging.getLogger("invoicelens.invoices")
@@ -37,9 +36,10 @@ def list_invoices(
     document_id: str | None = None, file_type: str | None = None,
     sort: str = Query("-created", description="date,total,created,supplier,number; prefix - for desc"),
     limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-    session: Session = Depends(get_session),
+    ctx: Ctx = Depends(tenant),
 ):
-    query = select(Invoice).join(Document)
+    session = ctx.db
+    query = select(Invoice).join(Document).where(Invoice.workspace_id == ctx.workspace_id)
     if q:
         query = query.where(or_(Invoice.invoice_number.ilike(_like(q)),
                                 Invoice.supplier_name.ilike(_like(q)),
@@ -83,13 +83,12 @@ def list_invoices(
 
 
 @router.get("/invoices/{invoice_id}", summary="Invoice with line items, issues and history")
-def get_invoice(invoice_id: str, session: Session = Depends(get_session)):
-    inv = get_or_404(session, Invoice, invoice_id, "Invoice")
-    history = [{"event": e.event, "detail": e.detail, "at": e.created_at}
-               for e in inv.document.events
-               if e.event in ("correction", "approval") and (e.detail or {}).get("invoice_id") == inv.id]
+def get_invoice(invoice_id: str, ctx: Ctx = Depends(tenant)):
+    inv = owned(ctx, Invoice, invoice_id, "Invoice")
+    history = events_out(ctx, [e for e in inv.document.events if e.event in ("correction", "approval")
+                               and (e.detail or {}).get("invoice_id") == inv.id])
     return {**invoice_out(inv), "filename": inv.document.filename,
-            "file_type": inv.document.file_type, "history": history}
+            "file_type": inv.document.file_type, "can_edit": ctx.can_edit(inv.document), "history": history}
 
 
 # Finite and within what the NUMERIC(18, 2/4) columns hold: NaN, Infinity or 1e400 used to be
@@ -149,8 +148,10 @@ def _jsonable(v):
 
 
 @router.patch("/invoices/{invoice_id}", summary="Manually correct values and/or approve")
-def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Depends(get_session)):
-    inv = get_or_404(session, Invoice, invoice_id, "Invoice")
+def correct_invoice(invoice_id: str, patch: InvoicePatch, ctx: Ctx = Depends(tenant)):
+    session = ctx.db
+    inv = owned(ctx, Invoice, invoice_id, "Invoice")
+    ctx.require_edit(inv.document)
     sent = patch.model_fields_set
     changes = {}
     conf = dict(inv.confidence or {})
@@ -181,7 +182,8 @@ def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Dep
         raw["ungrounded_fields"] = sorted(ungrounded)
         inv.raw_llm = raw
         session.add(ProcessingEvent(document_id=inv.document_id, event="correction",
-                                    detail={"invoice_id": inv.id, "changes": changes, "note": patch.note}))
+                                    detail={"invoice_id": inv.id, "changes": changes, "note": patch.note},
+                                    user_id=ctx.user_id))
         # field names only: the old and new values stay in the processing history
         log.info("invoice %s corrected: %s", inv.id, ", ".join(sorted(changes)))
         session.flush()
@@ -192,7 +194,7 @@ def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Dep
         inv.approved = patch.approved
         session.add(ProcessingEvent(document_id=inv.document_id, event="approval",
                                     detail={"invoice_id": inv.id, "approved": patch.approved,
-                                            "note": patch.note}))
+                                            "note": patch.note}, user_id=ctx.user_id))
         refresh_review_flags(session, {inv.id})
         resync_doc_status(session, {inv.document_id})
 
@@ -204,4 +206,4 @@ def correct_invoice(invoice_id: str, patch: InvoicePatch, session: Session = Dep
             inv.embedding = None
         session.commit()
     session.refresh(inv)
-    return {**invoice_out(inv), "changes": changes}
+    return {**invoice_out(inv), "can_edit": True, "changes": changes}

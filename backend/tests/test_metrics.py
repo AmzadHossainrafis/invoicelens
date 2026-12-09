@@ -5,15 +5,18 @@ from prometheus_client.parser import text_string_to_metric_families
 from app import metrics
 from app.config import settings
 
-KEY = {"X-API-Key": settings.api_key}
+from tests.test_api import KEY  # noqa: E402  the same headers the API tests sign in with
 
 
 @pytest.fixture
 def client(db_session):
     from fastapi.testclient import TestClient
     from app.main import app
+    from tests.test_api import signup
     with TestClient(app) as c:
+        KEY.update(signup(c))
         yield c
+    KEY.pop("Authorization", None)
 
 
 @pytest.fixture
@@ -44,7 +47,7 @@ def test_endpoint_hits_counted_by_route_pattern(client):
     for doc_id in ("a", "b", "c"):  # three different ids: one series, the route pattern
         client.get(f"/documents/{doc_id}", headers=KEY)
     client.get("/documents", headers=KEY)
-    client.get("/documents")  # no key
+    client.get("/documents", headers={"X-API-Key": settings.api_key})  # no session
     after = scrape(client)
     assert hits(after, "GET", "/documents/{doc_id}", "404") - hits(before, "GET", "/documents/{doc_id}", "404") == 3
     assert hits(after, "GET", "/documents", "200") - hits(before, "GET", "/documents", "200") == 1

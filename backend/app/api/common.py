@@ -20,7 +20,7 @@ def doc_summary(d: Document) -> dict:
     return {"id": d.id, "filename": d.filename, "file_type": d.file_type, "status": d.status,
             "error": d.error, "page_count": d.page_count, "attempts": d.attempts,
             "processing_ms": d.processing_ms, "size_bytes": d.size_bytes,
-            "created_at": d.created_at, "updated_at": d.updated_at}
+            "uploaded_by": d.uploaded_by, "created_at": d.created_at, "updated_at": d.updated_at}
 
 
 def invoice_brief(i: Invoice) -> dict:
@@ -50,3 +50,18 @@ def get_or_404(session: Session, model, obj_id: str, what: str):
     if obj is None:
         raise HTTPException(404, f"{what} not found")
     return obj
+
+
+def owned(ctx, model, obj_id: str, what: str):
+    """A document or invoice of the caller's workspace; anything else is "not found", so other
+    workspaces' ids can't even be confirmed to exist. (Row-level security also hides them.)"""
+    obj = ctx.db.get(model, obj_id)
+    if obj is None or obj.workspace_id != ctx.workspace_id:
+        raise HTTPException(404, f"{what} not found")
+    return obj
+
+
+def events_out(ctx, events) -> list[dict]:
+    names = ctx.member_names() if any(e.user_id for e in events) else {}
+    return [{"event": e.event, "detail": e.detail, "at": e.created_at,
+             **({"by": names.get(e.user_id, "a former member")} if e.user_id else {})} for e in events]

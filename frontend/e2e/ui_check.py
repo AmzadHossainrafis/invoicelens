@@ -1,10 +1,13 @@
 """Browser test of the web UI with Playwright (real Chromium).
 
-  docker run --rm --network host -v $PWD:/work -w /work mcr.microsoft.com/playwright/python:v1.49.0-noble \
+  docker run --rm --network host -e E2E_EMAIL -e E2E_PASSWORD -v $PWD:/work -w /work \
+      mcr.microsoft.com/playwright/python:v1.49.0-noble \
       sh -c "pip install -q playwright==1.49.0 && python frontend/e2e/ui_check.py UPLOAD_FILE OUT_DIR"
 
-Expects the stack to be running with data (run backend/scripts/e2e_check.py first).
+Expects the stack to be running with data in that account's workspace: run
+backend/scripts/e2e_check.py first with the same E2E_EMAIL and E2E_PASSWORD.
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -12,6 +15,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://localhost:3000"
+EMAIL, PASSWORD = os.environ["E2E_EMAIL"], os.environ["E2E_PASSWORD"]
 upload_file, out = Path(sys.argv[1]), Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
 results, console_errors = [], []
@@ -34,9 +38,35 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: console_errors.append(str(e)))
     shot = lambda name: page.screenshot(path=str(out / f"{name}.png"), full_page=True)  # noqa: E731
 
+    # ---- signed out, then sign in ----
+    def signed_out():
+        page.goto(BASE)
+        expect(page.get_by_role("link", name="Create a free account")).to_be_visible()
+        page.goto(f"{BASE}/documents")
+        expect(page).to_have_url(re.compile(r"/login\?next=%2Fdocuments"))
+    check("Signed out: home invites sign-up, app pages send to sign-in", signed_out)
+
+    def sign_in():
+        page.get_by_label("Email").fill(EMAIL)
+        page.get_by_label("Password").fill(PASSWORD)
+        page.get_by_role("button", name="Sign in").click()
+        expect(page).to_have_url(re.compile(r"/documents$"))
+        expect(page.get_by_role("button", name="Sign out")).to_be_visible()
+    check("Sign in through the form, back to the page asked for", sign_in)
+
+    # ---- home ----
+    def home():
+        page.goto(BASE)
+        expect(page.get_by_role("heading", name="How it works")).to_be_visible()
+        expect(page.locator(".step")).to_have_count(5)
+        page.get_by_role("link", name="Upload documents").click()
+        expect(page).to_have_url(re.compile(r"/documents$"))
+        shot("0_home")
+    check("Home page explains the product and links to Documents", home)
+
     # ---- documents dashboard ----
     def dashboard():
-        page.goto(BASE)
+        page.goto(f"{BASE}/documents")
         expect(page.get_by_role("heading", name="Documents")).to_be_visible()
         expect(page.locator(".stat").first).to_be_visible()
         expect(page.locator("table tbody tr").first).to_be_visible()
@@ -53,14 +83,14 @@ with sync_playwright() as p:
     check("Upload a file and watch it process live", upload)
 
     def status_filter():
-        page.get_by_role("tab", name="Failed").click()
-        expect(page.locator("table tbody tr").first).to_contain_text("Failed")
+        page.get_by_role("tab", name="Needs review").click()  # e2e_check always leaves some
+        expect(page.locator("table tbody tr").first).to_contain_text("Needs review")
         page.get_by_role("tab", name="All").click()
     check("Filter documents by status", status_filter)
 
     # ---- document detail ----
     def document_detail():
-        page.goto(BASE)
+        page.goto(f"{BASE}/documents")
         page.get_by_role("link", name=re.compile("acme_invoices.pdf")).first.click()
         expect(page.get_by_role("heading", name="acme_invoices.pdf")).to_be_visible()
         expect(page.get_by_text("Invoices found (2)")).to_be_visible()
@@ -77,8 +107,8 @@ with sync_playwright() as p:
         page.wait_for_url(re.compile(r"q=INV-2024-0102"), timeout=5000)
         rows = page.locator("table tbody tr")
         expect(rows.first).to_contain_text("INV-2024-0102")
-        for i in range(rows.count()):  # PDF, its duplicate upload and the ledger row
-            expect(rows.nth(i)).to_contain_text("INV-2024-0102")
+        # waits for the filtered list: the unfiltered one may also start with this invoice
+        expect(rows.filter(has_not_text="INV-2024-0102")).to_have_count(0)
         shot("4_invoices")
     check("Invoice list filters (URL keeps filters)", invoice_list)
 

@@ -1,7 +1,10 @@
 """Run the labeled dataset through the live system and measure it.
 
-  docker compose down -v && docker compose up -d     # start from an empty database
   docker compose exec api python eval/run_eval.py     # writes eval/results/{results.json,report.md}
+
+Each run signs up a throwaway account, so it runs in a new, empty workspace: duplicate and
+cross-document checks only ever compare within it, whatever else the database holds.
+EVAL_RESCORE=1 needs E2E_EMAIL and E2E_PASSWORD: the account of the run being re-scored.
 
 Everything is measured, nothing is estimated:
 - field accuracy per field (correct / wrong / missed / hallucinated), line items
@@ -21,6 +24,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from signin import sign_in  # noqa: E402
 
 API = os.environ.get("E2E_API", "http://localhost:8000")
 KEY = {"X-API-Key": os.environ.get("API_KEY", "change-me")}
@@ -129,7 +135,12 @@ def wait_all(c, ids, timeout=3600):
 
 def main():
     labels = json.loads((DATASET / "labels.json").read_text())["documents"]
+    if os.environ.get("EVAL_RESCORE") and not (os.environ.get("E2E_EMAIL") and os.environ.get("E2E_PASSWORD")):
+        raise SystemExit("EVAL_RESCORE needs E2E_EMAIL and E2E_PASSWORD: the account whose workspace holds "
+                         "the run to re-score (a new account would have no documents, and the report would "
+                         "be overwritten with zeros)")
     c = httpx.Client(timeout=120)
+    KEY.update(sign_in(c, API, KEY))
     if os.environ.get("EVAL_RESCORE"):
         # re-score the documents already processed in the DB (e.g. after a metric change),
         # without calling Gemini again; timing and upload rejections come from the last run
@@ -142,8 +153,8 @@ def main():
     else:
         existing = c.get(f"{API}/stats", headers=KEY).json()["documents"]
         if existing:
-            print(f"WARNING: database already holds {existing} documents; duplicate/cross-check results "
-                  f"may be affected. Start from an empty DB for clean numbers.")
+            print(f"WARNING: this workspace already holds {existing} documents; duplicate/cross-check "
+                  f"results may be affected. Use a new account (leave E2E_EMAIL unset) for clean numbers.")
         print(f"Uploading {len(labels)} documents...")
         ids, rejected, t0 = upload_all(c, labels)
         wait_all(c, ids)

@@ -6,6 +6,9 @@ Run in CI on every push (.github/workflows/ci-cd.yml). Upload, auth, guardrails,
 page images, invoice correction and approval, search, reprocess, stats, metrics and the web
 app's proxy are all checked against the real services (Postgres, Redis, workers, web).
 
+It signs up two throwaway accounts (smoke-<random>@example.test): one does everything, the
+other checks that it can't see any of it.
+
 Without a Gemini key, uploaded documents end as "failed" (extraction needs Gemini), so the
 invoice endpoints are tested on one invoice this script inserts into the database itself.
 Results that depend on Gemini are reported (INFO), never asserted. Exit code 1 on any failure.
@@ -26,7 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the backend: 
 
 API = os.environ.get("E2E_API", "http://localhost:8000")
 WEB = os.environ.get("E2E_WEB", "http://web:3000/api")
-K = {"X-API-Key": os.environ.get("API_KEY", "change-me")}
+KEY = {"X-API-Key": os.environ.get("API_KEY", "change-me")}
+K = dict(KEY)  # + the signed-in user's session, once main() has signed up
+PASSWORD = "smoke-test-password"
 D = Path(__file__).resolve().parent.parent / "eval" / "dataset"
 NO_ID = "00000000-0000-0000-0000-000000000000"
 TERMINAL = {"completed", "needs_review", "failed"}
@@ -47,7 +52,15 @@ def items(r) -> list:
     return body.get("documents") or body.get("invoices") or body.get("items") or []
 
 
-def seed_invoice() -> str:
+def signup(c: httpx.Client) -> tuple[str, dict]:
+    email = f"smoke-{uuid.uuid4().hex[:10]}@example.test"
+    r = c.post(f"{API}/auth/signup", headers=KEY, json={"email": email, "password": PASSWORD})
+    check("POST /auth/signup -> 201 with a personal workspace",
+          r.status_code == 201 and r.json().get("role") == "owner", str(r.status_code))
+    return email, {**KEY, "Authorization": f"Bearer {r.json()['token']}"}
+
+
+def seed_invoice(workspace_id: str) -> str:
     """One invoice whose total is wrong (100 + 15 != 120), validated by the app's own rules."""
     from app.db import SessionLocal
     from app.models import Document, Invoice, LineItem
@@ -55,10 +68,11 @@ def seed_invoice() -> str:
     tag = uuid.uuid4().hex[:8]
     with SessionLocal() as s:
         doc = Document(filename=f"api-smoke-{tag}.csv", stored_path="/nonexistent", file_type="csv",
-                       size_bytes=0, sha256=tag.ljust(64, "0"), status="needs_review")
+                       size_bytes=0, sha256=tag.ljust(64, "0"), status="needs_review",
+                       workspace_id=workspace_id)
         s.add(doc)
         s.flush()
-        inv = Invoice(document_id=doc.id, invoice_number=f"SMOKE-{tag}", source="spreadsheet",
+        inv = Invoice(document_id=doc.id, workspace_id=workspace_id, invoice_number=f"SMOKE-{tag}", source="spreadsheet",
                       invoice_date="2026-01-15", supplier_name=f"Smoketest Supplies {tag}",
                       customer_name="CI Customer", subtotal=100, tax=15, total=120, currency="USD",
                       confidence={}, needs_review=False)
@@ -89,7 +103,25 @@ def main() -> int:
     check("GET /documents without key -> 401", c.get(f"{API}/documents").status_code == 401)
     check("GET /documents with a wrong key -> 401",
           c.get(f"{API}/documents", headers={"X-API-Key": "wrong"}).status_code == 401)
-    check("GET /documents with the key -> 200", c.get(f"{API}/documents", headers=K).status_code == 200)
+    check("GET /documents with the key but no session -> 401",
+          c.get(f"{API}/documents", headers=KEY).status_code == 401)
+
+    # ---- accounts ----
+    email, session = signup(c)
+    K.update(session)
+    _, other = signup(c)
+    r = c.post(f"{API}/auth/login", headers=KEY, json={"email": email, "password": "wrong password"})
+    check("POST /auth/login with a wrong password -> 401", r.status_code == 401)
+    r = c.post(f"{API}/auth/login", headers=KEY, json={"email": email.upper(), "password": PASSWORD})
+    check("POST /auth/login -> 200 with a token", r.status_code == 200 and len(r.json().get("token", "")) > 30)
+    me = c.get(f"{API}/auth/me", headers=K).json()
+    check("GET /auth/me -> the user, workspace and role", me.get("user", {}).get("email") == email
+          and me.get("role") == "owner", str(me)[:80])
+    workspace_id = me["workspace"]["id"]
+    check("GET /documents signed in -> 200, a new workspace is empty",
+          c.get(f"{API}/documents", headers=K).json().get("total") == 0)
+    check("GET /workspace/members -> 1 owner",
+          [m["role"] for m in c.get(f"{API}/workspace/members", headers=K).json()["members"]] == ["owner"])
 
     # ---- upload guardrails ----
     bad = {"corrupt_not_an_image.jpg": (D / "corrupt_not_an_image.jpg").read_bytes(),
@@ -158,7 +190,7 @@ def main() -> int:
     check("GET /documents/not-a-uuid -> 4xx", 400 <= r.status_code < 500, str(r.status_code))
 
     # ---- invoice endpoints, on an invoice inserted here ----
-    inv_id = seed_invoice()
+    inv_id = seed_invoice(workspace_id)
     inv = c.get(f"{API}/invoices/{inv_id}", headers=K).json()
     codes = {i["code"] for i in inv.get("issues", [])}
     check("GET /invoices/{id}", inv.get("id") == inv_id and inv.get("total") == 120, f"issues {sorted(codes)}")
@@ -208,10 +240,35 @@ def main() -> int:
     r = c.get(f"{API}/stats", headers=K)
     check("GET /stats", r.status_code == 200 and r.json().get("invoices", 0) >= 1, str(r.json())[:100])
 
+    # ---- isolation: the second account sees none of it ----
+    check("another account: GET /documents -> empty", c.get(f"{API}/documents", headers=other).json()["total"] == 0)
+    check("another account: GET /documents/{id} -> 404",
+          c.get(f"{API}/documents/{pdf_id}", headers=other).status_code == 404)
+    check("another account: GET /documents/{id}/file -> 404",
+          c.get(f"{API}/documents/{pdf_id}/file", headers=other).status_code == 404)
+    check("another account: GET /invoices/{id} -> 404", c.get(f"{API}/invoices/{inv_id}", headers=other).status_code == 404)
+    check("another account: PATCH /invoices/{id} -> 404",
+          c.patch(f"{API}/invoices/{inv_id}", headers=other, json={"total": 1}).status_code == 404)
+    r = c.get(f"{API}/search", headers=other, params={"q": "office chair", "mode": "keyword"})
+    check("another account: search finds nothing", r.status_code == 200 and r.json()["results"] == [])
+    check("another account: GET /stats -> zeros", c.get(f"{API}/stats", headers=other).json()["documents"] == 0)
+
     # ---- web app proxy ----
     if WEB:
         r = c.get(f"{WEB}/stats")
-        check("web proxy adds the key: GET /api/stats -> 200", r.status_code == 200, str(r.status_code))
+        check("web proxy without a session: GET /api/stats -> 401", r.status_code == 401, str(r.status_code))
+        w = httpx.Client(timeout=60)
+        r = w.post(f"{WEB}/auth/login", json={"email": email, "password": PASSWORD})
+        cookie = r.headers.get("set-cookie", "")
+        check("web proxy sign-in sets an HttpOnly cookie and keeps the token out of the page",
+              r.status_code == 200 and "HttpOnly" in cookie and "token" not in r.json(), cookie[:60])
+        r = w.get(f"{WEB}/stats")
+        check("web proxy adds the key and the session: GET /api/stats -> 200",
+              r.status_code == 200 and r.json().get("invoices", 0) >= 1, str(r.status_code))
+        r = w.post(f"{WEB}/auth/logout")
+        check("web proxy sign-out -> 204, then 401", r.status_code == 204 and w.get(f"{WEB}/stats").status_code == 401)
+        r = c.post(f"{WEB}/documents/reprocess-failed", headers={"Origin": "https://evil.example"})
+        check("web proxy refuses a cross-site POST -> 403", r.status_code == 403, str(r.status_code))
         r = c.get(f"{WEB}/metrics")
         check("web proxy does not expose /metrics", r.status_code != 200 or "invoicelens_" not in r.text, str(r.status_code))
 

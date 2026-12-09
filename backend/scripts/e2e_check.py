@@ -11,6 +11,8 @@ from pathlib import Path
 
 import fitz
 import httpx
+
+from signin import sign_in
 import pandas as pd
 from PIL import Image
 
@@ -65,6 +67,7 @@ def main():
     tmp = Path(tempfile.mkdtemp())
     make_samples(tmp)
     c = httpx.Client(timeout=120)
+    KEY.update(sign_in(c, API, KEY))
 
     # ---------- security & input handling ----------
     r = c.post(f"{API}/documents", files=[("files", ("a.pdf", b"%PDF"))])
@@ -210,7 +213,9 @@ def main():
     h = c.get(f"{API}/invoices/{s['id']}", headers=KEY).json()["history"]
     check("Correction recorded in history", h and h[0]["detail"]["changes"]["total"] == [1500.0, 1452.0])
     st = c.get(f"{API}/stats", headers=KEY).json()
-    check("Stats endpoint", st["documents"] >= 8, f"{st['invoices']} invoices, {st['invoices_needing_review']} need review")
+    # the workspace holds what this run uploaded (more if E2E_EMAIL names an account used before)
+    check("Stats endpoint counts this workspace's documents", st["documents"] >= len(ids) and st["invoices"] >= 1,
+          f"{st['documents']} documents, {st['invoices']} invoices, {st['invoices_needing_review']} need review")
 
     # ---------- summary ----------
     ok = sum(1 for _, p, _ in results if p)

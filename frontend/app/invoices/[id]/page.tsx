@@ -142,7 +142,8 @@ export default function InvoiceReviewPage() {
         <DocPreview documentId={d.document_id} filename={d.filename} fileType={d.file_type}
           pageStart={d.page_start} pageEnd={d.page_end} invoiceNumber={d.invoice_number} />
 
-        <div className="review-side">
+        {/* read-only for viewers, and for members on documents someone else uploaded */}
+        <fieldset className="review-side plain" disabled={!d.can_edit}>
           {(errors.length > 0 || warnings.length > 0 || infos.length > 0) && (
             <section className="card">
               <h2>Validation</h2>
@@ -219,6 +220,11 @@ export default function InvoiceReviewPage() {
             )}
           </section>
 
+          {!d.can_edit ? (
+            <div className="alert alert-warn">
+              View only: the person who uploaded this document, or a workspace admin, can correct it.
+            </div>
+          ) : (
           <section className="card actions">
             <ErrorBox message={error} />
             {flash && <div className="alert alert-ok" role="status">{flash}</div>}
@@ -244,6 +250,7 @@ export default function InvoiceReviewPage() {
               ) : null}
             </div>
           </section>
+          )}
 
           {d.history.length > 0 && (
             <section className="card">
@@ -264,13 +271,14 @@ export default function InvoiceReviewPage() {
                         ))}
                       </>
                     )}
+                    {h.by && <span className="muted small"> by {h.by}</span>}
                     {typeof h.detail?.note === "string" && h.detail.note && <div className="muted small">“{h.detail.note}”</div>}
                   </li>
                 ))}
               </ol>
             </section>
           )}
-        </div>
+        </fieldset>
       </div>
     </>
   );

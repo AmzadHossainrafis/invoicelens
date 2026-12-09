@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"   # DEBUG | INFO | WARNING | ERROR
     log_format: str = "text"  # text | json (one JSON object per line, for a log collector)
     log_file: str = ""        # optional: also append logs here (compose: ./logs/<service>.log)
+    # accounts
+    session_days: int = 14              # a login lasts this long
+    login_attempts_per_15min: int = 10  # per email address, and 5x that per client IP
+    signups_per_hour_per_ip: int = 20
 
 
 settings = Settings()

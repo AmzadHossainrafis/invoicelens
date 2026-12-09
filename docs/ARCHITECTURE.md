@@ -147,6 +147,11 @@ flowchart TD
 
 ```mermaid
 erDiagram
+    users ||--o{ memberships : "belongs to"
+    workspaces ||--o{ memberships : "has"
+    users ||--o{ auth_sessions : "signed in"
+    workspaces ||--o{ documents : "owns"
+    users |o--o{ documents : "uploaded"
     documents ||--o{ document_pages : "has"
     documents ||--o{ invoices : "contains"
     documents ||--o{ processing_events : "history"
@@ -154,8 +159,37 @@ erDiagram
     invoices ||--o{ validation_issues : "has"
     invoices |o--o{ validation_issues : "related (cross-check)"
 
+    users {
+        varchar id PK "uuid"
+        varchar email "unique, lower-case"
+        varchar name
+        varchar password_hash "argon2id"
+        bool is_active
+        timestamptz created_at
+    }
+    workspaces {
+        varchar id PK "uuid"
+        varchar name
+        timestamptz created_at
+    }
+    memberships {
+        int id PK
+        varchar workspace_id FK
+        varchar user_id FK
+        varchar role "owner | admin | member | viewer"
+        timestamptz created_at
+    }
+    auth_sessions {
+        varchar token_hash PK "sha256 of the token"
+        varchar user_id FK
+        varchar workspace_id FK "current workspace"
+        timestamptz expires_at
+        timestamptz last_seen_at
+    }
     documents {
         varchar id PK "uuid"
+        varchar workspace_id FK "the tenant"
+        varchar uploaded_by FK "user"
         varchar filename "original name"
         varchar stored_path "never sent to clients"
         varchar file_type "pdf | image | xlsx | xls | csv"
@@ -173,6 +207,7 @@ erDiagram
     document_pages {
         int id PK
         varchar document_id FK
+        varchar workspace_id FK "copied from the document"
         int page_no "sheet index for spreadsheets"
         varchar label "sheet name, REPAIRED, page error"
         text text "extracted text"
@@ -185,6 +220,7 @@ erDiagram
     invoices {
         varchar id PK
         varchar document_id FK
+        varchar workspace_id FK "copied from the document"
         int page_start
         int page_end
         varchar invoice_number
@@ -227,6 +263,7 @@ erDiagram
         int id PK
         varchar document_id FK
         varchar event "status_change, correction, approved, retry, ..."
+        varchar user_id FK "who, when a person did it"
         json detail "before/after values, notes, errors"
         timestamptz created_at
     }
@@ -234,6 +271,7 @@ erDiagram
 
 Indexes:
 - B-tree on status, sha256, foreign keys, `invoice_number_norm`, supplier and customer.
+- `(workspace_id, invoice_number_norm)` and `(workspace_id, sha256)`: duplicate and cross-document checks look up within one workspace.
 - GIN on the generated `tsv` column (full-text search).
 - GIN trigram on invoice number, supplier and customer, so partial-match `ILIKE` stays fast.
 - HNSW (cosine) on both embedding columns.
@@ -260,6 +298,26 @@ Every correction stores before and after values plus the note in `processing_eve
 | `UNUSUAL_TAX_RATE`, `FUTURE_DATE`, `SUSPICIOUS_DATE`, `NEGATIVE_AMOUNT`, `ZERO_TOTAL`, `LOW_CONFIDENCE`, `LOW_OCR_QUALITY` | warning | Worth a look, not blocking |
 
 **Needs review** means the invoice has at least one error and nobody has approved it. Approving keeps the issues visible but clears the flag.
+
+## Accounts and tenant isolation
+
+Every document belongs to one **workspace**; a user signs in and works in one workspace at a time. Signing up creates a personal workspace, so a solo user's documents are private to them; teams share a workspace, with roles (viewer, member, admin, owner).
+
+```
+browser ──cookie (HttpOnly)──▶ Next.js proxy ──X-API-Key + Bearer token──▶ FastAPI
+                                                                             │ get_auth: token → session → user, workspace, role
+                                                                             ▼
+                                                          tenant session: SET LOCAL ROLE invoicelens_tenant
+                                                                          app.workspace_id = <workspace>
+```
+
+- **Sessions.** Random 256-bit tokens; `auth_sessions` stores only their SHA-256. The web proxy keeps the token in an `HttpOnly` cookie and refuses state-changing requests whose `Origin` is another site.
+- **First layer: every query filters by workspace.** `tenant()` gives each request a context (user, workspace, role) and a database session; endpoints look documents up with `owned()`, which answers 404 for anything outside the workspace.
+- **Second layer: PostgreSQL row-level security.** Each transaction of a user request runs as the `invoicelens_tenant` role, with the workspace in `app.workspace_id` (`SET LOCAL`, so a pooled connection never carries it to the next request). Policies on documents, pages and invoices compare `workspace_id`; line items, issues and events are visible only when their parent is. That role has no access to users, workspaces, memberships or sessions. A query that forgot its workspace filter would still return only the caller's rows (`tests/test_isolation.py` checks this). Workers and maintenance run as the table owner, which RLS does not restrict, because they process every workspace.
+- **Cross-document logic is per workspace.** Duplicate detection (by file hash and by invoice number), PDF↔PDF and PDF↔Excel cross-checks, keyword and semantic search only compare within the workspace. Semantic search uses pgvector's iterative HNSW scan, so filtering by workspace does not cut results short.
+- **Files** are stored under `uploads/<workspace_id>/`.
+- **Permissions.** Viewers read. Members upload, and correct or reprocess what they uploaded. Admins correct anything and manage members. Owners also manage owners. Corrections, approvals, uploads and reprocessing record the user.
+- **Existing data.** Documents from before accounts have no workspace and are invisible; `python -m app.admin claim-orphans <email>` moves them into that user's workspace.
 
 ## Search
 

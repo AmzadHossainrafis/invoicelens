@@ -2,6 +2,7 @@
 import hashlib
 import math
 import re
+from pathlib import Path
 
 import fitz
 import pytest
@@ -15,7 +16,20 @@ from app.api import search as search_api
 from app.config import settings
 from app.main import app
 
+# The API key, plus (while the client fixture is active) a signed-in user's session. Tests pass
+# headers=KEY on every call, so every request below is made as that user, in their workspace.
 KEY = {"X-API-Key": settings.api_key}
+API_KEY_ONLY = {"X-API-Key": settings.api_key}
+_n = iter(range(10**9))
+
+
+def signup(client, email=None, name=None) -> dict:
+    """Create an account; returns the headers to act as that user."""
+    email = email or f"user{next(_n)}@example.test"
+    r = client.post("/auth/signup", json={"email": email, "password": "correct horse battery", "name": name},
+                    headers=API_KEY_ONLY)
+    assert r.status_code == 201, r.text
+    return {**API_KEY_ONLY, "Authorization": f"Bearer {r.json()['token']}"}
 
 
 # ---------- fakes ----------
@@ -77,7 +91,9 @@ def client(db_session, tmp_path, monkeypatch):
     monkeypatch.setattr(documents_api, "enqueue_document",
                         lambda doc_id, job_id=None: tasks.process_document(doc_id))  # run inline
     with TestClient(app) as c:
+        KEY.update(signup(c, "owner@example.test", "Olivia"))
         yield c
+    KEY.pop("Authorization", None)
 
 
 def upload(client, *paths):
@@ -466,8 +482,7 @@ def test_upload_refuses_corrupted_and_unreadable_files(client, tmp_path):
     assert [d.get("error", "")[:14] for d in docs[1:]] == ["Corrupted PDF:", "The image is b", "Corrupted XLSX"]
     assert all("id" not in d for d in docs[1:])  # nothing stored or queued
     assert client.get("/documents", headers=KEY).json()["total"] == 1
-    import os
-    assert len(os.listdir(settings.upload_dir)) == 1  # refused files are deleted
+    assert len([p for p in Path(settings.upload_dir).rglob("*") if p.is_file()]) == 1  # refused files are deleted
 
 
 def test_poor_photo_accepted_with_warning_and_graded(client):
@@ -493,4 +508,4 @@ def test_upload_refuses_unsupported_files_with_advice(client, tmp_path):
     assert errors[2].startswith("This file is an iPhone HEIC photo, which isn't supported. Export it as JPEG")
     assert client.get("/documents", headers=KEY).json()["total"] == 0
     import os
-    assert os.listdir(settings.upload_dir) == []
+    assert [p for p in Path(settings.upload_dir).rglob("*") if p.is_file()] == []

@@ -9,50 +9,91 @@ The InvoiceLens REST API lets a client upload financial documents, follow their 
 ## Contents
 
 1. [Authentication](#authentication)
-2. [Typical workflow](#typical-workflow)
-3. [Document lifecycle](#document-lifecycle)
-4. [Documents](#documents)
-5. [Invoices](#invoices)
-6. [Search](#search)
-7. [Stats, health and metrics](#stats-health-and-metrics)
-8. [Objects](#objects)
-9. [Validation issue codes](#validation-issue-codes)
-10. [Errors](#errors)
-11. [Limits](#limits)
+2. [Accounts and workspaces](#accounts-and-workspaces)
+3. [Typical workflow](#typical-workflow)
+4. [Document lifecycle](#document-lifecycle)
+5. [Documents](#documents)
+6. [Invoices](#invoices)
+7. [Search](#search)
+8. [Stats, health and metrics](#stats-health-and-metrics)
+9. [Objects](#objects)
+10. [Validation issue codes](#validation-issue-codes)
+11. [Errors](#errors)
+12. [Limits](#limits)
 
 ## Authentication
 
-Every endpoint except `GET /health` and `GET /metrics` needs the API key in a header:
+Two things identify a request:
 
 ```
-X-API-Key: <API_KEY from .env>
+X-API-Key: <API_KEY from .env>          every endpoint except GET /health and GET /metrics
+Authorization: Bearer <session token>   every data endpoint: who is asking
 ```
 
-A missing or wrong key returns `401 {"detail": "Invalid or missing API key"}`.
+A missing or wrong key returns `401 {"detail": "Invalid or missing API key"}`. A missing, unknown or expired session returns `401 {"detail": "Sign in first"}` (or `"Your session has expired: sign in again"`).
 
-The web app never sends the key from the browser. Its server-side proxy (`/api/*` on port 3000) adds the key and forwards only these paths: `documents`, `invoices`, `search`, `stats` and `health`.
-
-## Typical workflow
+Get a token from `POST /auth/signup` or `POST /auth/login`. It lasts `SESSION_DAYS` (14 by default) or until `POST /auth/logout`.
 
 ```bash
 KEY=change-me
 B=http://localhost:8000
+TOKEN=$(curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+     -d '{"email": "you@example.com", "password": "your password"}' $B/auth/login | jq -r .token)
+H=(-H "X-API-Key: $KEY" -H "Authorization: Bearer $TOKEN")   # used by every example below
+```
+
+The web app never sends the key from the browser, and never shows the session token to page scripts. Its server-side proxy (`/api/*` on port 3000) adds the key, keeps the token in an `HttpOnly` cookie, and forwards only these paths: `documents`, `invoices`, `search`, `stats`, `health`, `auth` and `workspace`.
+
+## Accounts and workspaces
+
+Every document belongs to one **workspace**, and a request only ever sees the signed-in user's current workspace. Documents and invoices of other workspaces answer `404 Not found`, exactly as if they did not exist. Lists, stats, search, duplicate detection and cross-document checks never include them.
+
+Signing up creates the account and a personal workspace, with the new user as its owner. Roles:
+
+| Role | Can |
+|---|---|
+| `viewer` | Read everything in the workspace |
+| `member` | + upload; correct, approve and reprocess **the documents they uploaded** |
+| `admin` | + correct anything in the workspace; add, remove and change members (not owners) |
+| `owner` | + make, change and remove owners. A workspace always keeps at least one owner. |
+
+A change the role does not allow returns `403` with the reason. Document and invoice responses include `can_edit`, so a client can show or hide editing.
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `POST /auth/signup` | `{"email", "password" (10+ characters), "name"?}` | `201` `{token, user, workspace, role, workspaces}`; `409` if the email is taken; `422` for a bad email or short password |
+| `POST /auth/login` | `{"email", "password"}` | `200`, same shape; `401 "Wrong email or password"` for either mistake; `429` after too many failed attempts |
+| `POST /auth/logout` | — | `204`; the token stops working |
+| `GET /auth/me` | — | `{user, workspace, role, workspaces: [{id, name, role}]}` |
+| `POST /auth/workspace` | `{"workspace_id"}` | Switches this session to another workspace you belong to (`404` otherwise) |
+| `PATCH /workspace` | `{"name"}` | Rename the current workspace (admins) |
+| `GET /workspace/members` | — | `{members: [{id, email, name, role, joined_at}]}` |
+| `POST /workspace/members` | `{"email", "role"}` | Add an existing account (admins). `404` if no account uses the email: they sign up first. |
+| `PATCH /workspace/members/{user_id}` | `{"role"}` | Change a role (admins; owners for owner roles) |
+| `DELETE /workspace/members/{user_id}` | — | Remove a member (admins), or leave (yourself). Their access ends at once. |
+
+Processing history and invoice history entries made by a person carry `"by": "<name or email>"`.
+
+## Typical workflow
+
+```bash
+# (sign in first: see Authentication, which sets $B and $H)
 
 # 1. upload (returns at once; processing runs in the background)
-curl -H "X-API-Key: $KEY" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" $B/documents
+curl "${H[@]}" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" $B/documents
 
 # 2. poll a document until status is completed, needs_review or failed
-curl -H "X-API-Key: $KEY" $B/documents/<document_id>
+curl "${H[@]}" $B/documents/<document_id>
 
 # 3. work through the review queue
-curl -H "X-API-Key: $KEY" "$B/invoices?needs_review=true"
+curl "${H[@]}" "$B/invoices?needs_review=true"
 
 # 4. correct a value, or approve as it is
-curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
+curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
      -d '{"total": 350.00, "note": "checked with supplier"}' $B/invoices/<invoice_id>
 
 # 5. search everything
-curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs"
+curl "${H[@]}" "$B/search?q=office%20chairs"
 ```
 
 ## Document lifecycle
@@ -89,7 +130,7 @@ Uploads one or more files. Responds `202 Accepted` immediately; processing runs 
 **Accepted types:** `.pdf`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.xlsx`, `.xls`, `.csv`. The content must match the extension: a file is identified by its bytes, not its name.
 
 ```bash
-curl -H "X-API-Key: $KEY" -F "files=@ledger.csv" $B/documents
+curl "${H[@]}" -F "files=@ledger.csv" $B/documents
 ```
 
 ```json
@@ -300,7 +341,7 @@ Use this, for example, after an AI quota has reset. Returns `202`:
 Each entry is an [Invoice summary](#invoice-summary) plus `filename` and `issue_count`. `issue_count` counts errors and warnings, not info.
 
 ```bash
-curl -H "X-API-Key: $KEY" "$B/invoices?supplier=acme&limit=1"
+curl "${H[@]}" "$B/invoices?supplier=acme&limit=1"
 ```
 
 ```json
@@ -381,7 +422,7 @@ The response is the updated [Invoice](#invoice) plus `changes` (`{field: [old, n
 **Correct a value:**
 
 ```bash
-curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
+curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
      -d '{"total": 350.00, "note": "checked with supplier"}' $B/invoices/<id>
 ```
 
@@ -407,7 +448,7 @@ curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
 **Approve despite the remaining issue:**
 
 ```bash
-curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
+curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
      -d '{"approved": true, "note": "ok per email"}' $B/invoices/<id>
 ```
 
@@ -441,7 +482,7 @@ curl -H "X-API-Key: $KEY" -X PATCH -H "Content-Type: application/json" \
 Results are a mix of `invoice` hits and `page` hits. Only the best page per document is listed; `other_matching_pages` counts the rest.
 
 ```bash
-curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs&mode=keyword&limit=2"
+curl "${H[@]}" "$B/search?q=office%20chairs&mode=keyword&limit=2"
 ```
 
 ```json
@@ -488,6 +529,7 @@ curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs&mode=keyword&limit=2"
 
 ```json
 {
+  "failed_you_can_retry": 1,
   "documents": 2,
   "documents_by_status": {"failed": 1, "completed": 1},
   "invoices": 1,
@@ -496,6 +538,8 @@ curl -H "X-API-Key: $KEY" "$B/search?q=office%20chairs&mode=keyword&limit=2"
   "avg_processing_ms": 6158
 }
 ```
+
+`failed_you_can_retry` counts the failed documents that `POST /documents/reprocess-failed` would re-run for the caller: all of them for an admin or owner, the member's own uploads for a member, none for a viewer.
 
 ### `GET /health`
 

@@ -1,6 +1,7 @@
 """Cross-document checks: duplicates and PDF↔PDF / PDF↔Excel verification.
 
-Invoices are matched by normalized invoice number (plus supplier when both are known).
+Invoices are matched by normalized invoice number (plus supplier when both are known), only
+within one workspace: another tenant's invoices are never compared, named or linked.
 - Same invoice twice in one file, or in two PDFs/images  -> DUPLICATE_INVOICE (error: risk of
   paying twice) when values agree, CROSS_MISMATCH (error) when they differ.
 - Invoice vs spreadsheet/ledger row -> CROSS_VERIFIED (info) when values agree,
@@ -81,6 +82,7 @@ def crosscheck_invoice(session: Session, inv: Invoice, skip: set[str] = frozense
     if not inv.invoice_number_norm:
         return set()
     others = session.scalars(select(Invoice).where(
+        Invoice.workspace_id.is_not_distinct_from(inv.workspace_id),
         Invoice.invoice_number_norm == inv.invoice_number_norm, Invoice.id != inv.id)).all()
     touched = set()
     for other in others:

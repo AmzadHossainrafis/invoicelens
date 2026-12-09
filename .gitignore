@@ -16,3 +16,6 @@ logs/*
 !logs/.gitkeep
 # new golden set for the LLM-judge evaluation: regenerate with `python eval/generate_dataset.py eval/newset 20261208`
 backend/eval/newset/
+
+# recorded walkthrough video (large: share it via YouTube or Drive, link it in the README)
+walkthrough/

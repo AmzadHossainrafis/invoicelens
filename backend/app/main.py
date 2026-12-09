@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from .api import documents, invoices, search
+from .api import accounts, documents, invoices, search
 from .config import settings
 from .db import init_db
 from .logging_setup import RequestLogMiddleware, setup_logging
@@ -29,11 +29,14 @@ app = FastAPI(
     title="InvoiceLens API",
     version="0.2.0",
     description="Upload financial documents, extract invoices with AI, validate, cross-check and search. "
-                "All endpoints except /health require the X-API-Key header.",
+                "All endpoints except /health and /metrics require the X-API-Key header. Every data "
+                "endpoint also needs a signed-in user: `Authorization: Bearer <token>` from "
+                "/auth/login or /auth/signup. A user only ever sees their current workspace's data.",
     lifespan=lifespan,
 )
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins.split(","),
-                   allow_methods=["GET", "POST", "PATCH"], allow_headers=["X-API-Key", "Content-Type"])
+                   allow_methods=["GET", "POST", "PATCH", "DELETE"],
+                   allow_headers=["X-API-Key", "Authorization", "Content-Type"])
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(RequestLogMiddleware)  # added last = outermost: it sees every request, sets its request id
 register_state_collector()
@@ -68,6 +71,7 @@ def metrics():
     return Response(body, media_type=content_type)
 
 
+app.include_router(accounts.router)
 app.include_router(documents.router)
 app.include_router(invoices.router)
 app.include_router(search.router)

@@ -56,7 +56,8 @@ def _extract_pages(session, doc: Document) -> list[DocumentPage]:
     session.query(DocumentPage).filter_by(document_id=doc.id).delete()  # idempotent on retry
     pages, count = [], 0
     for page in extract(doc.stored_path):
-        row = DocumentPage(document_id=doc.id, page_no=page.page_no, label=page.label,
+        row = DocumentPage(document_id=doc.id, workspace_id=doc.workspace_id,
+                           page_no=page.page_no, label=page.label,
                            text=page.text, method=page.method,
                            ocr_confidence=page.ocr_confidence, tables=page.tables,
                            quality=page.quality)
@@ -143,7 +144,8 @@ def _ai_extract(doc: Document, pages: list[DocumentPage]) -> list[dict]:
 
 
 def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice]:
-    """Replace this document's invoices, validate them and cross-check against all others."""
+    """Replace this document's invoices, validate them and cross-check them against the other
+    invoices of the same workspace."""
     lock(session)
     old_ids = list(session.scalars(select(Invoice.id).where(Invoice.document_id == doc.id)))
     touched = clear_cross_issues(session, old_ids)
@@ -155,7 +157,8 @@ def save_invoices(session, doc: Document, extracted: list[dict]) -> list[Invoice
     for data in extracted:
         issues = validate_invoice(data)
         inv = Invoice(
-            document_id=doc.id, page_start=data.get("page_start"), page_end=data.get("page_end"),
+            document_id=doc.id, workspace_id=doc.workspace_id,
+            page_start=data.get("page_start"), page_end=data.get("page_end"),
             invoice_number=data.get("invoice_number"),
             invoice_number_norm=norm_number(data.get("invoice_number")),
             invoice_date=data.get("invoice_date"), supplier_name=data.get("supplier_name"),

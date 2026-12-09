@@ -12,6 +12,8 @@ from pathlib import Path
 import fitz
 import httpx
 
+from signin import sign_in
+
 API = os.environ.get("E2E_API", "http://localhost:8000")
 KEY = {"X-API-Key": os.environ.get("API_KEY", "change-me")}
 results = []
@@ -50,6 +52,7 @@ def pdf(path, num, supplier="Edge Corp", total=110.0):
 def main():
     tmp = Path(tempfile.mkdtemp())
     c = httpx.Client(timeout=120)
+    KEY.update(sign_in(c, API, KEY))
 
     # ---- legacy .xls (BIFF, read with xlrd) ----
     import xlwt

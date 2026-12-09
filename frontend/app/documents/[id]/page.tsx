@@ -34,13 +34,13 @@ export default function DocumentPage() {
 
   return (
     <>
-      <div className="crumbs"><Link href="/">Documents</Link> / {d.filename}</div>
+      <div className="crumbs"><Link href="/documents">Documents</Link> / {d.filename}</div>
       <div className="page-head">
         <h1>{d.filename}</h1>
         <StatusBadge status={d.status} />
         <div className="spacer" />
         <a className="btn" href={`/api/documents/${d.id}/file`} target="_blank" rel="noopener">Open original</a>
-        {!busy && <button className="btn" onClick={reprocess}>Reprocess</button>}
+        {!busy && d.can_edit && <button className="btn" onClick={reprocess}>Reprocess</button>}
       </div>
       <ErrorBox message={actionError} />
       {d.error && <div className={`alert ${d.status === "failed" ? "alert-bad" : "alert-warn"}`}>{d.error}</div>}
@@ -116,6 +116,7 @@ export default function DocumentPage() {
             <li key={i}>
               <span className="muted small">{fmtTime(e.at)}</span>{" "}
               <b>{e.event === "status_change" ? String(e.detail?.status ?? "") : e.event.replace(/_/g, " ")}</b>
+              {e.by && <span className="muted small"> by {e.by}</span>}
               {e.detail && <EventDetail detail={e.detail} />}
             </li>
           ))}

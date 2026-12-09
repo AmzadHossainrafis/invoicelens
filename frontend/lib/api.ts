@@ -15,6 +15,7 @@ export interface DocSummary {
   size_bytes: number;
   created_at: string;
   updated_at: string;
+  uploaded_by?: string | null;
   invoice_count?: number;
 }
 
@@ -64,11 +65,14 @@ export interface HistoryEvent {
   event: string;
   detail: Record<string, unknown> | null;
   at: string;
+  /** the person who did it; absent for the system's own steps */
+  by?: string;
 }
 
 export interface InvoiceDetail extends Invoice {
   filename: string;
   file_type: string;
+  can_edit: boolean;
   history: HistoryEvent[];
 }
 
@@ -84,12 +88,15 @@ export interface Page {
 }
 
 export interface DocDetail extends DocSummary {
+  can_edit: boolean;
   pages: Page[];
   invoices: Invoice[];
   events: HistoryEvent[];
 }
 
 export interface Stats {
+  /** failed documents that reprocess-failed would re-run for this user (a member: their own) */
+  failed_you_can_retry: number;
   documents: number;
   documents_by_status: Record<string, number>;
   invoices: number;
@@ -110,6 +117,26 @@ export interface SearchHit {
   other_matching_pages?: number;
 }
 
+export type Role = "owner" | "admin" | "member" | "viewer";
+
+export interface Me {
+  user: { id: string; email: string; name: string | null };
+  workspace: { id: string; name: string } | null;
+  role: Role;
+  workspaces: { id: string; name: string; role: Role }[];
+}
+
+export interface Member {
+  id: string;
+  email: string;
+  name: string | null;
+  role: Role;
+  joined_at: string;
+}
+
+export const canUpload = (role?: Role | null) => role === "owner" || role === "admin" || role === "member";
+export const isAdmin = (role?: Role | null) => role === "owner" || role === "admin";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -126,9 +153,17 @@ function errorMessage(body: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/** Not signed in (or the session ended): go to the sign-in page, then come back here. */
+export function toLogin() {
+  if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  const back = window.location.pathname + window.location.search;
+  window.location.assign(`/login?next=${encodeURIComponent(back)}`);
+}
+
+export async function api<T>(path: string, init?: RequestInit & { noRedirect?: boolean }): Promise<T> {
   const res = await fetch(`/api${path}`, { cache: "no-store", ...init });
   const body = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  if (res.status === 401 && !init?.noRedirect && !path.startsWith("/auth/")) toLogin();
   if (!res.ok) throw new ApiError(res.status, errorMessage(body, res.status));
   return body as T;
 }
@@ -157,7 +192,10 @@ export function uploadFiles(
       let body: unknown = null;
       try { body = JSON.parse(xhr.responseText); } catch { /* not json */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(body as never);
-      else reject(new ApiError(xhr.status, errorMessage(body, xhr.status)));
+      else {
+        if (xhr.status === 401) toLogin();
+        reject(new ApiError(xhr.status, errorMessage(body, xhr.status)));
+      }
     };
     xhr.onerror = () => reject(new ApiError(0, "Network error during upload"));
     xhr.send(form);
