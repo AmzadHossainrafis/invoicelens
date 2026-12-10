@@ -107,7 +107,7 @@ def count_tokens(provider: str, kind: str, model: str, usage) -> None:
 
 
 COUNTER_HELP = {
-    "gemini_requests": "Gemini API calls by kind (extract, vision, embed) and outcome",
+    "gemini_requests": "Gemini API calls by kind (classify, extract, vision, embed) and outcome",
     "llm_tokens": "AI tokens by provider (gemini, anthropic), kind, model and type (input, output, thinking)",
     "gemini_failures": "Requests Gemini gave up on, by kind, reason and what the fallback model did "
                        "(ok: Claude answered; failed: Claude failed too; off: no fallback configured)",
@@ -190,7 +190,7 @@ class StateCollector:
             up.add_metric(["postgres"], 0)
             return
         docs = GaugeMetricFamily("invoicelens_documents", "Documents by current status", labels=["status"])
-        for status in ("queued", "processing", "extracting_fields", "completed", "needs_review", "failed"):
+        for status in ("queued", "processing", "extracting_fields", "completed", "needs_review", "not_invoice", "failed"):
             docs.add_metric([status], dict(by_status).get(status, 0))
         yield docs
         g = GaugeMetricFamily("invoicelens_invoices_needing_review", "Invoices waiting for a person")

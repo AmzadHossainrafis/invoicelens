@@ -18,7 +18,7 @@ def num(v):
 
 def doc_summary(d: Document) -> dict:
     return {"id": d.id, "filename": d.filename, "file_type": d.file_type, "status": d.status,
-            "error": d.error, "page_count": d.page_count, "attempts": d.attempts,
+            "error": d.error, "document_type": d.document_type, "page_count": d.page_count, "attempts": d.attempts,
             "processing_ms": d.processing_ms, "size_bytes": d.size_bytes,
             "uploaded_by": d.uploaded_by, "created_at": d.created_at, "updated_at": d.updated_at}
 

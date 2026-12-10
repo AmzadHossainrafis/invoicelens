@@ -11,6 +11,7 @@ const FILTERS = [
   { value: "", label: "All" },
   { value: "needs_review", label: "Needs review" },
   { value: "completed", label: "Completed" },
+  { value: "not_invoice", label: "Not an invoice" },
   { value: "failed", label: "Failed" },
 ];
 
@@ -103,7 +104,7 @@ export default function DocumentsPage() {
                         <span className={`ftype ftype-${d.file_type}`}>{d.file_type}</span>{d.filename}
                       </Link>
                       <div className="muted small">{fmtBytes(d.size_bytes)}</div>
-                      {d.error && <div className="small text-bad">{d.error}</div>}
+                      {d.error && <div className={`small ${d.status === "not_invoice" ? "text-warn" : "text-bad"}`}>{d.error}</div>}
                     </td>
                     <td><StatusBadge status={d.status} /></td>
                     <td className="num">{d.page_count ?? "—"}</td>

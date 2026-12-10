@@ -4,12 +4,13 @@ Six layers, from fast and isolated to slow and real. The first two run in CI on 
 
 | Suite | What it covers | Gemini | Count | Last result |
 |---|---|---|---|---|
-| `backend/tests` (pytest) | Unit, API, accounts, tenant isolation and recovery tests | mocked | 300 | **300 passed** (2026-12-09) |
-| `backend/scripts/api_smoke.py` | Every API endpoint, live on the running stack, with two accounts | not needed | 67 checks | **67/67** (2026-12-09) |
-| `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (2026-12-09) |
+| `backend/tests` (pytest) | Unit, API, accounts, tenant isolation and recovery tests | mocked | 335 | **335 passed** (2026-12-10) |
+| `backend/scripts/api_smoke.py` | Every API endpoint, live on the running stack, with two accounts | not needed | 67 checks | **67/67** (2026-12-10) |
+| `backend/scripts/e2e_check.py` | Live end-to-end on the running stack | real | 34 checks | **34/34** (2026-12-10) |
 | `backend/scripts/edge_check.py` | Legacy `.xls`, upload bursts, race conditions | real | 7 checks | **7/7** |
 | `frontend/e2e/ui_check.py` | Real Chromium driving the web UI (Playwright), signed in | real | 18 checks | **18/18** (2026-12-09) |
 | Live fallback and alert test (2026-12-08) | Gemini failing, Claude answering or failing, alert emails | none (no key) | 4 cases | **passed**: see below |
+| `backend/eval/invoice_check_eval.py` | The invoice check: real invoices let through, other documents stopped | real | 173 documents | see [EVALUATION.md](EVALUATION.md#invoice-check) |
 | `backend/eval/run_eval.py` | Accuracy on 2 × 43 labelled documents | real | — | see [EVALUATION.md](EVALUATION.md) |
 
 **Live fallback and alert test (2026-12-08).** There was no Anthropic key, so the real SDK was pointed (`ANTHROPIC_BASE_URL`) at a local stand-in for the Claude Messages API, and Grafana at Mailpit for email. With no Gemini key:
@@ -57,7 +58,7 @@ docker run --rm --network host -e E2E_EMAIL -e E2E_PASSWORD -v $PWD:/work -w /wo
 
 ## What each suite checks
 
-### pytest (300 tests, about 2 min)
+### pytest (335 tests, about 2 min)
 
 | File | Tests | Focus |
 |---|---|---|
@@ -68,6 +69,7 @@ docker run --rm --network host -e E2E_EMAIL -e E2E_PASSWORD -v $PWD:/work -w /wo
 | `test_accounts.py` | 15 | Sign-up creates a personal workspace with the user as owner; email normalized; bad email, short password and a taken email refused. Sign-in and sign-out (a signed-out token stops working); a wrong email and a wrong password get the same answer. Passwords stored as argon2id, session tokens only as SHA-256; expired sessions refused. Data endpoints need a session as well as the API key. Sign-in rate limit. Roles: members edit only their own uploads, admins and owners everything, viewers nothing. History names who corrected. Membership rules (no owner made by an admin, the last owner can't leave). A removed member loses access at once. |
 | `test_isolation.py` | 10 | Another workspace's document, file, page image, invoice, correction and reprocess all answer 404, and nothing changes. Lists, stats and bulk reprocess cover only the caller's workspace. Keyword, semantic and hybrid search never return another workspace's data. The same invoice or the same file in two workspaces is not a duplicate (and is, within one). Files stored per workspace. **Row-level security:** a tenant session with no workspace filter still sees only its own rows (ORM and raw SQL), can't read accounts, and can't write into another workspace. Documents from before accounts are invisible until claimed. |
 | `test_api.py` | 48 | Auth, upload guardrails (unsupported, corrupted and blank files refused and deleted, poor photo accepted with a warning), upload limits and rejections, path-leak checks, list/filter/sort, corrections with history (NaN, Infinity and out-of-range amounts rejected with 422), approve/revoke, reprocess and reprocess-failed (refused while a run or a scheduled retry is pending), search modes, escaping of `%` and `_` |
+| `test_invoice_check.py` | 35 | Only a confident, consistent "no" stops a document; an unclear or low-confidence answer doesn't. A scan must also fail on its page image, and no image is sent when vision is off. An invoice on page 150 of 200 is shown to the model. A stopped document costs no extraction, is told why, and stays out of review, retry and search. A failing check, a damaged file or the check switched off never loses a document. Reprocess checks again. Spreadsheets: no invoice data is stopped, an invoice laid out as a form is not, a ledger skips the check. |
 | `test_filetypes.py` | 40 | Unsupported files refused by content whatever their name: programs, scripts, HTML/SVG/XML/RTF/email named `.csv` or `.png`, GIF/BMP/WebP/HEIC/AVIF images, videos, archives, Word/PowerPoint/OpenDocument/`.xlsb` in ZIPs, macro-enabled workbooks, `.doc`/`.ppt`/`.msg`/password-protected files in OLE containers. Advice by extension. A PDF named `.png` accepted with a warning. Every valid evaluation file still passes. |
 | `test_guardrails.py` | 46 | Image-quality grades of the evaluation images (calibration anchors) and of 10 kinds of damaged copy. Integrity check: password, truncated, garbage and repairable PDFs; truncated PNG/JPEG; broken, renamed and CRC-damaged XLSX; binary and empty CSV. Blank pages skip OCR and Gemini. `IMAGE_QUALITY` reaches the invoice, sends it to review and survives a correction. |
 | `test_metrics.py` | 22 | Endpoint hits counted by route pattern (ids never become labels), unknown paths share one label, `/metrics` and `/health` not counted, latency histogram. Worker counters written to Redis reach `/metrics`; processing a document counts it; refused uploads counted by reason. Only workers with a recent heartbeat count. Gemini input, output and thinking tokens are counted per call kind, from real SDK response objects, including for answers that are not valid JSON; embedding tokens come from the response total or the per-text counts; a missing count records nothing and raises nothing. The output parses; it is still served, with `dependency_up 0`, when Redis is down; counting never raises. |

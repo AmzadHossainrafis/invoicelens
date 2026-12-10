@@ -1,5 +1,5 @@
 export type DocStatus =
-  | "queued" | "processing" | "extracting_fields" | "completed" | "needs_review" | "failed";
+  | "queued" | "processing" | "extracting_fields" | "completed" | "needs_review" | "not_invoice" | "failed";
 
 export const BUSY: DocStatus[] = ["queued", "processing", "extracting_fields"];
 
@@ -9,6 +9,8 @@ export interface DocSummary {
   file_type: string;
   status: DocStatus;
   error: string | null;
+  /** what the invoice check took it for, e.g. "invoice" or "purchase_order" */
+  document_type?: string | null;
   page_count: number | null;
   attempts: number;
   processing_ms: number | null;

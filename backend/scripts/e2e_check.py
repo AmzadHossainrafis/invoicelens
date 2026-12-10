@@ -40,7 +40,7 @@ def wait(c, doc_id, timeout=600):
     end = time.time() + timeout
     while time.time() < end:
         d = c.get(f"{API}/documents/{doc_id}", headers=KEY).json()
-        if d["status"] in ("completed", "needs_review", "failed"):
+        if d["status"] in ("completed", "needs_review", "not_invoice", "failed"):
             return d
         time.sleep(1.5)
     raise TimeoutError(doc_id)

@@ -75,7 +75,7 @@ When Gemini cannot answer an extraction request, the same request (prompt, page 
 
 | Label | Values |
 |---|---|
-| `kind` | `extract`, `vision` (embeddings have no fallback: Anthropic has no embedding API) |
+| `kind` | `classify`, `extract`, `vision` (embeddings have no fallback: Anthropic has no embedding API) |
 | `reason` | `quota_exhausted`, `rate_limited`, `api_error`, `timeout`, `network_error`, `invalid_response`, `not_configured` (no Gemini key) |
 | `fallback` | `ok`: Claude answered, the document is processed as usual. `failed`: Claude failed too; the Gemini error stands. `off`: no `ANTHROPIC_API_KEY` |
 
@@ -89,10 +89,10 @@ Gemini gets `GEMINI_ATTEMPTS_BEFORE_FALLBACK` tries (default 2) before failing o
 | `invoicelens_http_request_duration_seconds` | histogram | `method`, `route` |
 | `invoicelens_http_requests_in_progress` | gauge | `method` |
 | `invoicelens_uploads_refused_total` | counter | `reason`: `unsupported_type`, `corrupted`, `password_protected`, `unreadable_image`, `empty`, `other` |
-| `invoicelens_gemini_requests_total` | counter | `kind`: `extract`, `vision`, `embed`; `outcome`: `ok`, `rate_limited`, `quota_exhausted`, `api_error`, `timeout`, `network_error`, `invalid_response` |
-| `invoicelens_gemini_failures_total` | counter | `kind`: `extract`, `vision`; `reason` (see above); `fallback`: `ok`, `failed`, `off` |
-| `invoicelens_llm_tokens_total` | counter | `provider`: `gemini`, `anthropic`; `kind`: `extract`, `vision`, `embed`; `type`: `input`, `output`, `thinking`; `model` |
-| `invoicelens_documents_processed_total` | counter | `status`: `completed`, `needs_review`, `failed`; `file_type` |
+| `invoicelens_gemini_requests_total` | counter | `kind`: `classify` (the invoice check), `extract`, `vision`, `embed`; `outcome`: `ok`, `rate_limited`, `quota_exhausted`, `api_error`, `timeout`, `network_error`, `invalid_response` |
+| `invoicelens_gemini_failures_total` | counter | `kind`: `classify`, `extract`, `vision`; `reason` (see above); `fallback`: `ok`, `failed`, `off` |
+| `invoicelens_llm_tokens_total` | counter | `provider`: `gemini`, `anthropic`; `kind`: `classify`, `extract`, `vision`, `embed`; `type`: `input`, `output`, `thinking`; `model` |
+| `invoicelens_documents_processed_total` | counter | `status`: `completed`, `needs_review`, `not_invoice`, `failed`; `file_type` |
 | `invoicelens_invoices_extracted_total` | counter | |
 | `invoicelens_documents` | gauge | `status` |
 | `invoicelens_invoices_needing_review` | gauge | |

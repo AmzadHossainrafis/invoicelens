@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     vision_mode: str = "auto"  # auto | always | off
     vision_ocr_threshold: float = 0.90
     vision_max_pages: int = 300
+    # invoice check before extraction: a document that is clearly not an invoice is stopped
+    invoice_check: bool = True
+    invoice_check_confidence: float = 0.9  # stop only when the model is at least this sure
     review_confidence_threshold: float = 0.7
     amount_tolerance: float = 0.02
     cors_origins: str = "http://localhost:3000"

@@ -91,10 +91,11 @@ def _config(schema: dict):
     )
 
 
-def generate_json(prompt, schema: dict, max_retries: int | None = None) -> dict:
+def generate_json(prompt, schema: dict, max_retries: int | None = None, kind: str | None = None) -> dict:
     """prompt: a string, or a list of parts (text and images) for vision requests.
-    Gemini first; if it fails and a fallback model is configured, the fallback answers."""
-    kind = "extract" if isinstance(prompt, str) else "vision"
+    Gemini first; if it fails and a fallback model is configured, the fallback answers.
+    kind: the label of this request in metrics and logs."""
+    kind = kind or ("extract" if isinstance(prompt, str) else "vision")
     use_fallback = fallback.enabled()
     if max_retries is None:
         max_retries = settings.gemini_attempts_before_fallback if use_fallback else 5

@@ -74,7 +74,9 @@ export default function DocumentPage() {
         {busy ? (
           <p className="muted"><span className="spinner" aria-hidden /> Processing… this page updates automatically.</p>
         ) : d.invoices.length === 0 ? (
-          <Empty>No invoices were found in this document.</Empty>
+          <Empty>{d.status === "not_invoice"
+            ? "Nothing was extracted: only invoices and receipts are processed."
+            : "No invoices were found in this document."}</Empty>
         ) : (
           <div className="table-wrap">
             <table className="table">

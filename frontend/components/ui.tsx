@@ -6,6 +6,7 @@ const STATUS: Record<DocStatus, { label: string; tone: string }> = {
   extracting_fields: { label: "Extracting", tone: "busy" },
   completed: { label: "Completed", tone: "ok" },
   needs_review: { label: "Needs review", tone: "warn" },
+  not_invoice: { label: "Not an invoice", tone: "neutral" },
   failed: { label: "Failed", tone: "bad" },
 };
 

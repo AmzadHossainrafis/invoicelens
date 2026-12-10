@@ -23,9 +23,10 @@
 <circle cx="716" cy="108" r="17" fill="#0d9488"/>
 <text x="716" y="114" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
 <text x="744" y="115" font-size="19" font-weight="700" fill="#0d9488">Read the text</text>
-<text x="704" y="156" font-size="15" fill="#1e293b">Digital PDF: its text layer</text>
-<text x="704" y="181" font-size="15" fill="#1e293b">Scan or photo: OCR (Tesseract)</text>
-<text x="704" y="206" font-size="15" fill="#1e293b">Spreadsheet: every sheet and row</text>
+<text x="704" y="148" font-size="15" fill="#1e293b">Digital PDF: its text layer</text>
+<text x="704" y="171" font-size="15" fill="#1e293b">Scan or photo: OCR (Tesseract)</text>
+<text x="704" y="194" font-size="15" fill="#1e293b">Spreadsheet: every sheet and row</text>
+<text x="704" y="217" font-size="15" fill="#1e293b">Not an invoice? Stopped, and why</text>
 <rect x="30" y="300" width="286" height="158" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
 <circle cx="62" cy="334" r="17" fill="#7c3aed"/>
 <text x="62" y="340" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>

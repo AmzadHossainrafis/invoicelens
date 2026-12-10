@@ -88,8 +88,10 @@ class Document(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
-    # queued -> processing -> extracted -> completed | needs_review | failed
+    # queued -> processing -> extracting_fields -> completed | needs_review | failed
+    # (or processing -> not_invoice, when the invoice check stops it)
     error: Mapped[str | None] = mapped_column(Text)
+    document_type: Mapped[str | None] = mapped_column(String(32))  # invoice check's answer (ai/classifier.py)
     page_count: Mapped[int | None] = mapped_column(Integer)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     job_id: Mapped[str | None] = mapped_column(String(80))  # current RQ job (for lost-job recovery)

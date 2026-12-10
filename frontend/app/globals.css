@@ -90,7 +90,8 @@ main.container { padding-top: 24px; padding-bottom: 48px; }
 .btn-warn { border-color: #e5b25d; color: var(--warn); background: var(--warn-soft); }
 .btn-icon { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: 6px; }
 .btn-icon:hover { color: var(--bad); background: var(--bad-soft); }
-.segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+.segmented { display: inline-flex; max-width: 100%; border: 1px solid var(--border-strong); border-radius: 8px; overflow-x: auto; }
+.segmented button { white-space: nowrap; }
 .segmented button { font: inherit; border: 0; background: #fff; padding: 6px 12px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--border); }
 .segmented button:last-child { border-right: 0; }
 .segmented button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

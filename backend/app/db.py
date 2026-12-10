@@ -32,6 +32,7 @@ SEARCH_INDEXES = [
     # columns added after the first release (create_all doesn't alter existing tables)
     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS job_id varchar(80)",
     "ALTER TABLE document_pages ADD COLUMN IF NOT EXISTS quality json",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS document_type varchar(32)",
     # full-text search over extracted text
     """ALTER TABLE document_pages ADD COLUMN IF NOT EXISTS tsv tsvector
        GENERATED ALWAYS AS (to_tsvector('simple', coalesce(text, ''))) STORED""",

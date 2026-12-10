@@ -102,7 +102,10 @@ flowchart TD
     X --> X1["PDF: text layer,<br/>words rebuilt into rows"]
     X --> X2["PDF page with < 40 chars<br/>or image: OpenCV clean-up<br/>+ Tesseract OCR"]
     X --> X3["XLSX / XLS / CSV:<br/>every sheet as a table"]
-    X1 & X2 & X3 --> AI["2 · AI field extraction"]
+    X1 & X2 --> IC{"invoice check:<br/>is it an invoice?"}
+    IC -- "clearly not" --> NI["status = not_invoice<br/>(the user is told why)"]
+    IC -- "yes, or unsure" --> AI["2 · AI field extraction"]
+    X3 --> AI
     AI --> T["text pages → Gemini, chunks of<br/>≤ 30k chars / 10 pages, JSON schema,<br/>temperature 0"]
     AI --> VI["OCR pages with confidence < 0.90<br/>→ Gemini vision on page images"]
     AI --> SH["tables → header mapping<br/>(synonyms, else Gemini on headers only);<br/>rows read by pandas"]
@@ -118,6 +121,7 @@ flowchart TD
 
 ### Why each stage looks the way it does
 
+- **An invoice check before extraction** (`ai/classifier.py`). One small Gemini call sees the first page plus the four pages with the most billing words, so an invoice behind a cover letter or deep in a long file is still found. Users can't override the answer, so the check leans towards "yes": it stops a document only when the model says no invoice is present, names a known other type, and is at least `INVOICE_CHECK_CONFIDENCE` sure. A scan must also fail after a look at its page images, because bad OCR can disguise a real invoice. If the check fails, or pages are damaged, extraction runs as usual. A spreadsheet is checked only when column mapping finds no invoices. Stopped documents are not embedded and don't appear in search.
 - **Text layer first, OCR only where needed.** A digital PDF page has exact text, so OCR there would only add errors and time. OCR runs per page, only when a page has fewer than 40 characters, so mixed PDFs work.
 - **Word-level layout for PDFs.** The text is rebuilt from word boxes: rows by vertical centre, left to right, wide gaps kept as column breaks. PyMuPDF's own sorted output merged a right-column line into a slightly lower left-column line, producing `2024-70163VAT Reg:` and a wrong invoice number. A regression test covers this.
 - **The LLM only reads, it never decides alone.** Gemini returns JSON against a fixed schema at temperature 0, with a prompt that forbids guessing or computing values. Every value is then **grounded**: invoice numbers, amounts and names must appear in the source text (amounts in any common format: `1,250.00`, `1.250,00`, `1250`). A value that cannot be found gets an error (`NOT_FOUND_IN_SOURCE`) and confidence ≤ 0.3. The invoice goes to review instead of being stored silently.
@@ -195,8 +199,9 @@ erDiagram
         varchar file_type "pdf | image | xlsx | xls | csv"
         int size_bytes
         varchar sha256 "exact-duplicate detection"
-        varchar status "queued | processing | extracting_fields | completed | needs_review | failed"
+        varchar status "queued | processing | extracting_fields | completed | needs_review | not_invoice | failed"
         text error
+        varchar document_type "what the invoice check took it for"
         int page_count
         int attempts
         varchar job_id "current RQ job, for lost-job recovery"

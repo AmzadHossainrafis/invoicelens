@@ -148,7 +148,7 @@ export default function HomePage() {
           <Measure value="96–99%" label="field accuracy on 3 labelled test sets" />
           <Measure value="29 / 29" label="planted problems caught on every set" />
           <Measure value="~10 s" label="median time per document" />
-          <Measure value="300" label="automated tests, run on every push" />
+          <Measure value="335" label="automated tests, run on every push" />
         </div>
         <p className="muted small">
           Scored by code rules and checked by an LLM judge. The weak spots are reported too: see

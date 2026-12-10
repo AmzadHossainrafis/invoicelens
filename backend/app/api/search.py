@@ -66,7 +66,9 @@ def keyword_search(session: Session, workspace_id: str, q: str, k: int) -> list[
     tsq = func.websearch_to_tsquery("simple", q)
     tsv = literal_column("document_pages.tsv")
     ranked = (select(DocumentPage.id, func.ts_rank(tsv, tsq).label("rank"))
-              .where(DocumentPage.workspace_id == workspace_id, tsv.op("@@")(tsq))
+              .join(Document)  # documents that aren't invoices stay out of the results
+              .where(DocumentPage.workspace_id == workspace_id, Document.status != "not_invoice",
+                     tsv.op("@@")(tsq))
               .order_by(literal_column("rank").desc()).limit(k * 5).subquery())
     rows = session.execute(
         select(DocumentPage, Document.filename, ranked.c.rank,

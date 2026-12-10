@@ -1,6 +1,6 @@
 """Background jobs, run by the RQ worker.
 
-Pipeline: extract text -> AI extraction -> validation -> cross-checks -> status.
+Pipeline: extract text -> invoice check -> AI extraction -> validation -> cross-checks -> status.
 """
 import logging
 import time
@@ -8,6 +8,7 @@ import time
 from rq import get_current_job
 from sqlalchemy import select
 
+from .ai.classifier import InvoiceCheck, check_invoice, message as not_invoice_message
 from .ai.extractor import PageText, extract_invoices, extract_invoices_vision
 from .ai.llm import QuotaExhausted
 from .ai.sheet_extractor import extract_from_table
@@ -117,6 +118,36 @@ def _run_vision(doc: Document, pages: list[DocumentPage], page_nos: list[int]) -
         images = [(n, render_page(doc.stored_path, doc.file_type, n, VISION_WIDTH, "JPEG")) for n in batch]
         out += extract_invoices_vision(images, by_no)
     return out
+
+
+def _is_spreadsheet(pages: list[DocumentPage]) -> bool:
+    return any(p.method == "table" for p in pages)
+
+
+def _check_invoice(doc: Document, pages: list[DocumentPage]) -> InvoiceCheck | None:
+    """Is this an invoice at all? None when it can't be judged; the document then continues."""
+    readable = [p for p in pages if not _blank(p)]
+    if not settings.invoice_check or not readable:
+        return None
+    if any(p.method == "error" or p.label == "REPAIRED" for p in readable):
+        return None  # pages are missing: the invoice may be on one of them
+    try:
+        return check_invoice(readable, lambda n, width: render_page(
+            doc.stored_path, doc.file_type, n, width, "JPEG"))
+    except Exception as e:  # noqa: BLE001  never lose a document over this check
+        log.warning("invoice check failed (%s); continuing without it", type(e).__name__)
+        return None
+
+
+def _stop_not_invoice(session, doc: Document, document_type: str, started: float) -> None:
+    save_invoices(session, doc, [])  # a re-run replaces whatever an earlier run saved
+    doc.document_type = document_type
+    doc.error = not_invoice_message(document_type)
+    doc.processing_ms = int((time.perf_counter() - started) * 1000)
+    _set_status(session, doc, "not_invoice", document_type=document_type, ms=doc.processing_ms)
+    log.info("processing finished: not_invoice (%s), %.1fs", document_type, doc.processing_ms / 1000,
+             extra={"status": "not_invoice", "processing_ms": doc.processing_ms})
+    count("documents_processed", status="not_invoice", file_type=doc.file_type)
 
 
 def _ai_extract(doc: Document, pages: list[DocumentPage]) -> list[dict]:
@@ -246,17 +277,30 @@ def _process_document(doc_id: str) -> None:
         if doc is None:
             return
         doc.attempts += 1
-        doc.error = None
+        doc.error = doc.document_type = None
         log.info("processing started: %s file, attempt %s", doc.file_type, doc.attempts)
         _set_status(session, doc, "processing", attempt=doc.attempts)
         started = time.perf_counter()
 
         pages = _extract_pages(session, doc)
+        # spreadsheets are checked below, and only if mapping their columns finds no invoices
+        if not _is_spreadsheet(pages) and (checked := _check_invoice(doc, pages)):
+            _log(session, doc, "invoice_check", document_type=checked.document_type,
+                 confidence=round(checked.confidence, 2))
+            if checked.stops:
+                _stop_not_invoice(session, doc, checked.document_type, started)
+                return
+            doc.document_type = checked.document_type
         _set_status(session, doc, "extracting_fields", pages=len(pages))
 
         if any(p.label == "REPAIRED" for p in pages):
             _log(session, doc, "file_repaired", note="damaged file; content may be incomplete")
         extracted = _ai_extract(doc, pages)
+        if not extracted and _is_spreadsheet(pages):
+            checked = _check_invoice(doc, pages)  # it may still be an invoice laid out as a form
+            if checked and checked.stops:
+                _stop_not_invoice(session, doc, "spreadsheet", started)
+                return
         invoices = save_invoices(session, doc, extracted)
         session.commit()
         index_for_search(session, doc, pages, invoices)

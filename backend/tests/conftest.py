@@ -43,6 +43,14 @@ def _reset_rate_limits():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _every_document_is_an_invoice(monkeypatch):
+    """The invoice check never calls the real model in tests; test_invoice_check.py sets its answers."""
+    from app.ai import classifier
+    monkeypatch.setattr(classifier, "generate_json", lambda *a, **k: {
+        "document_type": "invoice", "contains_invoice": True, "confidence": 0.99})
+
+
 @pytest.fixture
 def db_session():
     if not DB_AVAILABLE:

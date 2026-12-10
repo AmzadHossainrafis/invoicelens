@@ -4,13 +4,37 @@ AI-powered document intelligence for invoices. Upload PDFs, scans, phone photos,
 
 **[Documentation (PDF)](documentation/InvoiceLens-Documentation.pdf)** · [Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Monitoring](docs/MONITORING.md) · [Evaluation](docs/EVALUATION.md) · [Tests](docs/TESTING.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Walkthrough script](docs/WALKTHROUGH.md)
 
+## What's new
+
+### Documents that aren't invoices are stopped (10 December 2026)
+
+Upload a CV, a contract or a purchase order by mistake, and InvoiceLens now tells you so, instead of trying to read an invoice out of it.
+
+![The document list: a staff list, a quotation, a CV and a purchase order are each marked "Not an invoice" with the reason; the real invoice is completed](docs/images/screenshots/not-an-invoice.png)
+
+- **What happens.** After the text is read, a quick AI check asks whether the document is an invoice. If it clearly isn't, processing stops, the document is marked **Not an invoice**, and the reason is shown. It stays out of the review queue and search results, and has its own filter.
+- **What gets through.** Invoices, bills, receipts, credit notes and proforma invoices, not only in English, even behind a cover letter or deep inside a long file.
+- **What is stopped.** Purchase orders, quotations, delivery notes, bank statements, contracts, letters, CVs, reports, pictures, and spreadsheets without invoice data.
+- **When in doubt, it lets the document through.** The AI must be at least 90% sure, and for a scan it must also look at the page image before saying no. If the check itself fails, the document is processed as usual.
+- **Tested with the real model:** none of 135 test invoices was stopped, and 37 of 38 other test documents were stopped every time they were tried ([details](docs/EVALUATION.md#invoice-check)).
+
+There is no "process anyway" button; **Reprocess** runs the check again. Set `INVOICE_CHECK=false` to turn the check off, or change `INVOICE_CHECK_CONFIDENCE` to make it stricter or looser.
+
+### Accounts and private workspaces (9 December 2026)
+
+- **Sign up and sign in.** Each account gets its own workspace, and only its members can see what is uploaded there.
+- **Work as a team.** Add people to a workspace as viewer, member, admin or owner. Members can correct only what they uploaded, and the history shows who made each correction.
+- **A home page** explains the product. The document list has moved to `/documents`.
+
+Upgrading from an older version? See [Quick start](#quick-start) to move your existing documents into your workspace.
+
 ## How it works
 
 ![How InvoiceLens works: upload, check the file, read the text, extract with AI, validate, review and search](docs/images/how-it-works.svg)
 
 1. **Upload.** Drop files into the web app, or send them to the REST API. Many files can go at once.
 2. **Check the file.** Before anything is stored, each file is opened and inspected. Wrong types (a Word file, a program, a web page), corrupted or password-protected files, and unreadable photos are refused straight away, with a message saying what to do. Poor but readable photos are accepted and marked for review.
-3. **Read the text.** Accepted files wait in a queue, and background workers pick them up. A digital PDF's text is read directly. Scans and photos are cleaned up and read with OCR. Spreadsheets are read sheet by sheet.
+3. **Read the text.** Accepted files wait in a queue, and background workers pick them up. A digital PDF's text is read directly. Scans and photos are cleaned up and read with OCR. Spreadsheets are read sheet by sheet. A quick AI check then stops documents that are clearly not invoices and says what they look like.
 4. **Extract with AI.** Google Gemini turns the text into structured invoice data: number, date, supplier, customer, subtotal, tax, total, currency and line items. Anything it can't find stays empty rather than guessed, and every value must appear in the document.
 5. **Validate.** Plain code checks the result: totals that don't add up, missing fields, duplicates, and the same invoice disagreeing between documents (PDF against PDF, PDF against Excel).
 6. **Review and search.** Invoices that pass every check are *completed*. The rest are marked *needs review*: a person sees the original page next to the extracted fields, corrects what's wrong and approves it. Everything can be searched by keyword or by meaning.
@@ -23,6 +47,7 @@ Everything is stored in PostgreSQL, including the full history of corrections. P
 |---|---|
 | **Formats:** PDF, JPG, PNG, TIFF, XLSX, XLS, CSV | The type is detected from file content (magic bytes), not just the extension. Multi-page PDFs and TIFFs, and multi-sheet workbooks, are supported. Files up to 50 MB. |
 | **Upload guardrails** | Unsupported files are refused with a fix to try, by name (`.heic`: export as JPEG; `.docx`: save as PDF; `.zip`: unpack it) and by content whatever the name: programs, scripts, web pages, Word/PowerPoint/OpenDocument files, archives, HEIC/WebP/GIF images, macro-enabled and password-protected workbooks. The browser refuses them before uploading. Every file is opened and verified before it is stored: corrupted, truncated, password-protected and look-alike files (a `.docx` renamed `.xlsx`, binary data named `.csv`) are refused with the reason, and cost no processing. OpenCV grades every image and scanned page for blur, darkness, faint writing and resolution: unreadable images are refused, poor ones are accepted with a warning and their invoices go to review (`IMAGE_QUALITY`), and blank pages are skipped. |
+| **Invoice check** | Before any field is extracted, Gemini checks that the document is an invoice, bill, receipt, credit note or proforma. Anything clearly else is marked `not_invoice` with the reason. Uncertain documents are processed as usual. |
 | **Text extraction and OCR** | The PDF text layer is used where it exists. Otherwise Tesseract OCR runs after OpenCV clean-up (upscale, denoise, deskew, adaptive threshold), page by page. Low-quality scans are also read by Gemini vision. |
 | **AI field extraction** | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Gemini 2.5 Flash returns JSON against a fixed schema at temperature 0, with Claude as an optional fallback when Gemini fails. Missing values stay `null`, and every value must be found in the source text (grounding), so invented values are flagged. |
 | **Validation** | Missing fields, invalid numbers and dates, subtotal + tax = total, quantity × price = amount, line items against the subtotal, tax rate sanity, duplicates, low confidence. Anything with an error sets **needs review**. |
@@ -33,7 +58,7 @@ Everything is stored in PostgreSQL, including the full history of corrections. P
 | **Frontend** | Next.js and React. Drag-and-drop upload with live status, document and invoice lists with filters, a review screen with the original page next to the fields, live arithmetic checks while correcting, and search. |
 | **Monitoring** | Prometheus and Grafana with a ready-made dashboard: hit count, rate, errors and latency for every API endpoint; VM CPU, memory, disk, network and load; CPU and memory per container; Gemini calls, failures and input/output/thinking tokens, queue, workers and documents by status. 11 alert rules, and email alerts from Grafana when Gemini fails. |
 | **Accounts and workspaces** | Sign up and sign in. Each account gets a private workspace: only its members see its documents, invoices and search results, and duplicate and cross-document checks never look outside it. Teams share a workspace with roles (viewer, member, admin, owner); members correct only what they uploaded. Isolation is enforced twice: by every query, and by PostgreSQL row-level security. |
-| **CI/CD** | GitHub Actions on every push: builds the images, runs the 300 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
+| **CI/CD** | GitHub Actions on every push: builds the images, runs the 335 tests and a live check of every API endpoint, then publishes the images to Docker Hub (`amzad880/invoicelens-api`, `amzad880/invoicelens-web`). |
 | **Reliability** | Retries with backoff and timeouts on every AI call. A per-document lock, recovery of jobs lost to a worker crash, and corrupted or password-protected files refused at upload. An embedding-quota cooldown with later backfill. |
 
 ## Architecture and database schema
@@ -49,7 +74,7 @@ Each service, every table column and the design decisions are explained in [ARCH
 Every file goes through the same four stages. Only the first two depend on the file type:
 
 1. **Check at upload.** The real type is detected from the file's first bytes, not its name. The file is opened and checked before anything is stored. Corrupted, password-protected and unreadable files are refused with the reason.
-2. **Read** the file into pages (one per PDF page, image frame or spreadsheet sheet), then **extract** the invoices. This is where the types differ, as described below.
+2. **Read** the file into pages (one per PDF page, image frame or spreadsheet sheet), check that it **is an invoice**, then **extract** the invoices. This is where the types differ, as described below.
 3. **Normalise and check.** Numbers in any format (`1,234.56`, `1.234,56`), dates and currencies are normalised. Every value read from a page must appear in that page's text (grounding). Then the validation rules run: missing fields, subtotal + tax = total, quantity × price = amount, duplicates and low confidence.
 4. **Cross-check and index.** The invoice is compared with every stored invoice by its number (PDF against PDF, PDF against Excel), and embedded for semantic search. Anything with an error goes to *needs review*.
 
@@ -127,6 +152,8 @@ Sample files: `backend/eval/dataset/` contains 43 generated documents covering e
 | `GEMINI_THINKING_BUDGET` | `0` | Thinking tokens (0 = off; faster, no accuracy loss measured) |
 | `VISION_MODE` | `auto` | `auto`: send pages with OCR confidence < `VISION_OCR_THRESHOLD` to Gemini vision; `always`; `off` |
 | `VISION_OCR_THRESHOLD` | `0.90` | See above |
+| `INVOICE_CHECK` | `true` | Stop documents that are clearly not invoices before extracting anything |
+| `INVOICE_CHECK_CONFIDENCE` | `0.9` | How sure the AI must be (0 to 1) before a document is stopped. Higher stops fewer. |
 | `MAX_UPLOAD_MB` | `50` | Upload limit per file |
 | `API_KEY` | `change-me` | Shared key clients send as `X-API-Key`. The web app adds it server-side. |
 | `SESSION_DAYS` | `14` | How long a sign-in lasts (set it for both `api` and `web`) |
@@ -181,7 +208,7 @@ curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
 curl "${H[@]}" "localhost:8000/search?q=office%20furniture&mode=hybrid"
 ```
 
-Document status: `queued → processing → extracting_fields → completed | needs_review | failed`.
+Document status: `queued → processing → extracting_fields → completed | needs_review | failed`, or `not_invoice` straight after `processing` when the invoice check stops it.
 
 ## Tests and evaluation
 
@@ -270,7 +297,7 @@ A second OCR engine for low-confidence pages (RapidOCR) would target the name mi
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every push and pull request:
 
-1. **test**: builds both images; validates the compose file, Prometheus config, alert rules and Grafana dashboard; runs the 237 pytest tests against real Postgres and Redis; starts the stack (API, workers, web) and checks every API endpoint live with `scripts/api_smoke.py`. No Gemini key is needed.
+1. **test**: builds both images; validates the compose file, Prometheus config, alert rules and Grafana dashboard; runs the 335 pytest tests against real Postgres and Redis; starts the stack (API, workers, web) and checks every API endpoint live with `scripts/api_smoke.py`. No Gemini key is needed.
 2. **publish**: only for pushes to `master` and `v*` tags, and only after **test** passes. Pushes `<user>/invoicelens-api` (API, worker and maintenance) and `<user>/invoicelens-web` to Docker Hub, tagged `latest` (master), `sha-<commit>`, and `1.2.3` / `1.2` for a `v1.2.3` tag.
 
 To turn on publishing, add to the GitHub repository under Settings › Secrets and variables › Actions:
@@ -322,7 +349,7 @@ documentation/      InvoiceLens-Documentation.pdf: all the docs in one file (reb
 
 - **Very poor photos are the weak spot.** In evaluation, Gemini vision read some digits wrong on photos with OCR confidence below 0.4. These invoices are always sent to review, but the values need a human.
 - **The evaluation data is synthetic.** It is varied and deliberately hard, but it is generated, not real supplier invoices. See [EVALUATION.md](docs/EVALUATION.md#limitations-of-this-evaluation).
-- **Free-tier quotas.** Gemini's free tier allows about 500 generation requests per day; one full evaluation run uses several dozen. When the daily quota runs out, documents fail within seconds with "Processing failed" (the cause is in the worker log: `docker compose logs worker`), and **Reprocess failed** re-runs them after the reset. When the embedding quota runs out, semantic search pauses and documents are embedded automatically later, while extraction continues.
+- **Free-tier quotas.** Gemini's free tier allows about 500 generation requests per day; one full evaluation run uses several dozen, and the invoice check adds one small request per PDF or image. When the daily quota runs out, documents fail within seconds with "Processing failed" (the cause is in the worker log: `docker compose logs worker`), and **Reprocess failed** re-runs them after the reset. When the embedding quota runs out, semantic search pauses and documents are embedded automatically later, while extraction continues.
 - **Not production-hardened yet.** Accounts have no email verification or password reset yet (they need email sending), members are added by email rather than invited, files are stored on a local volume rather than object storage, there is no virus scanning, and startup DDL is used instead of migrations.
 - Handwritten invoices and languages other than English with non-Latin scripts were not evaluated.
 

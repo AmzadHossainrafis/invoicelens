@@ -82,7 +82,7 @@ Processing history and invoice history entries made by a person carry `"by": "<n
 # 1. upload (returns at once; processing runs in the background)
 curl "${H[@]}" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" $B/documents
 
-# 2. poll a document until status is completed, needs_review or failed
+# 2. poll a document until status is completed, needs_review, not_invoice or failed
 curl "${H[@]}" $B/documents/<document_id>
 
 # 3. work through the review queue
@@ -102,6 +102,7 @@ curl "${H[@]}" "$B/search?q=office%20chairs"
 queued → processing → extracting_fields → completed
                                         → needs_review   (at least one invoice has an error-level issue)
                                         → failed         (see "error")
+                  → not_invoice   (stopped by the invoice check)
 ```
 
 | Status | Meaning |
@@ -111,6 +112,7 @@ queued → processing → extracting_fields → completed
 | `extracting_fields` | AI extraction, validation and cross-checks |
 | `completed` | Done; no invoice needs review |
 | `needs_review` | Done; at least one invoice has an error and is not approved |
+| `not_invoice` | Stopped before extraction: the document is clearly not an invoice or a receipt. `error` says what it looks like, e.g. `"Not an invoice. This looks like a purchase order: it orders goods or services but doesn't ask for payment."` Reprocess runs the check again. |
 | `failed` | Could not be processed. The `error` field explains why. |
 
 The `error` field on a failed document says one of two things:
@@ -567,7 +569,8 @@ invoicelens_workers 2.0
 | `filename` | string | Original file name |
 | `file_type` | string | `pdf`, `image`, `xlsx`, `xls`, `csv` (detected from content) |
 | `status` | string | See [lifecycle](#document-lifecycle) |
-| `error` | string \| null | Why it failed (see [lifecycle](#document-lifecycle)) |
+| `error` | string \| null | Why it failed, or why it is not an invoice (see [lifecycle](#document-lifecycle)) |
+| `document_type` | string \| null | What the invoice check took it for. Invoices: `invoice`, `receipt`, `credit_note`, `proforma_invoice`. Others: `purchase_order`, `quotation`, `delivery_note`, `bank_statement`, `contract`, `letter`, `resume`, `identity_document`, `report`, `picture`, `spreadsheet`, `other`; or `unclear`. Null when it was not checked. |
 | `page_count` | int \| null | Pages, or sheets for spreadsheets |
 | `attempts` | int | Processing attempts, including retries and reprocessing |
 | `processing_ms` | int \| null | Duration of the last successful run |
